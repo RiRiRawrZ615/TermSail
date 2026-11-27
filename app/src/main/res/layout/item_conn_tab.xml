@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/tabRoot"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="@drawable/bg_tab"
+    android:paddingStart="12dp"
+    android:paddingEnd="6dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp"
+    android:layout_marginStart="4dp"
+    android:layout_marginEnd="4dp"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="4dp">
+
+    <ImageView
+        android:id="@+id/tabIcon"
+        android:layout_width="17dp"
+        android:layout_height="17dp"
+        android:src="@drawable/ic_host_terminal"
+        app:tint="@color/text_secondary"
+        android:contentDescription="@string/nav_connections"/>
+
+    <TextView
+        android:id="@+id/tabTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:maxEms="12"
+        android:singleLine="true"
+        android:ellipsize="middle"
+        android:textColor="@color/text_primary"
+        android:textSize="12sp"/>
+
+    <ImageView
+        android:id="@+id/tabClose"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:padding="5dp"
+        android:layout_marginStart="4dp"
+        android:src="@drawable/ic_close"
+        app:tint="@color/text_secondary"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/close"/>
+</LinearLayout>

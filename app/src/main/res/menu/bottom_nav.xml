@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/nav_vaults" android:icon="@drawable/ic_tab_key" android:title="@string/nav_vaults"/>
+    <item android:id="@+id/nav_connections" android:icon="@drawable/ic_tab_grid" android:title="@string/nav_connections"/>
+    <item android:id="@+id/nav_settings" android:icon="@drawable/ic_tab_gear" android:title="@string/nav_settings"/>
+</menu>

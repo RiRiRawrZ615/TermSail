@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/screen_bg">
+
+    <LinearLayout
+        android:id="@+id/settings_body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="24dp">
+
+        <TextView
+            android:id="@+id/headerTerminal"
+            style="@style/SettingsHeader"
+            android:text="Terminal"/>
+
+        <include layout="@layout/item_setting" android:id="@+id/rowFont"/>
+        <include layout="@layout/item_setting" android:id="@+id/rowTermType"/>
+        <include layout="@layout/item_setting" android:id="@+id/rowHotkeys"/>
+        <include layout="@layout/item_setting" android:id="@+id/rowKeys"/>
+        <include layout="@layout/item_setting" android:id="@+id/rowBuffer"/>
+        <include layout="@layout/item_setting" android:id="@+id/rowBell"/>
+
+        <TextView
+            android:id="@+id/headerAbout"
+            style="@style/SettingsHeader"
+            android:text="About"/>
+
+        <include layout="@layout/item_setting" android:id="@+id/rowAbout"/>
+    </LinearLayout>
+</ScrollView>

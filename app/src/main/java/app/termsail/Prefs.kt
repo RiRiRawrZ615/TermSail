@@ -1,0 +1,68 @@
+package app.termsail
+
+import android.content.Context
+import android.content.SharedPreferences
+
+object Prefs {
+    private lateinit var sp: SharedPreferences
+
+    fun init(ctx: Context) {
+        sp = ctx.applicationContext.getSharedPreferences("termsail", Context.MODE_PRIVATE)
+    }
+
+    var sortAsc: Boolean
+        get() = sp.getBoolean("sort_asc", true)
+        set(v) { sp.edit().putBoolean("sort_asc", v).apply() }
+
+    /** "system" or "source" */
+    var font: String
+        get() = sp.getString("font", "system") ?: "system"
+        set(v) { sp.edit().putString("font", v).apply() }
+
+    var fontSize: Int
+        get() = sp.getInt("font_size", 14)
+        set(v) { sp.edit().putInt("font_size", v).apply() }
+
+    /** "dark", "light", "dracula" */
+    var palette: String
+        get() = sp.getString("palette", "dark") ?: "dark"
+        set(v) { sp.edit().putString("palette", v).apply() }
+
+    var termType: String
+        get() = sp.getString("term_type", "xterm-256color") ?: "xterm-256color"
+        set(v) { sp.edit().putString("term_type", v).apply() }
+
+    var scrollback: Int
+        get() = sp.getInt("scrollback", 1000)
+        set(v) {
+            sp.edit().putInt("scrollback", v).apply()
+            SessionManager.all().forEach { it.buffer.setMaxScrollback(v) }
+        }
+
+    var bellVibrate: Boolean
+        get() = sp.getBoolean("bell_vibrate", true)
+        set(v) { sp.edit().putBoolean("bell_vibrate", v).apply() }
+
+    var bellSound: Boolean
+        get() = sp.getBoolean("bell_sound", false)
+        set(v) { sp.edit().putBoolean("bell_sound", v).apply() }
+
+    var hotkeysEnabled: Boolean
+        get() = sp.getBoolean("hotkeys", true)
+        set(v) { sp.edit().putBoolean("hotkeys", v).apply() }
+
+    var hotkeysOrder: String
+        get() = sp.getString("hotkeys_order", DEF_HOTKEYS) ?: DEF_HOTKEYS
+        set(v) { sp.edit().putString("hotkeys_order", v).apply() }
+
+    fun hasKnownKey(host: String, port: Int, fp: String): Boolean =
+        sp.getStringSet("known_keys", emptySet())?.contains("$host:$port|$fp") == true
+
+    fun addKnownKey(host: String, port: Int, fp: String) {
+        val set = HashSet(sp.getStringSet("known_keys", emptySet()) ?: emptySet())
+        set.add("$host:$port|$fp")
+        sp.edit().putStringSet("known_keys", set).apply()
+    }
+
+    const val DEF_HOTKEYS = "ctrl,esc,tab,copy,paste,ctrlc,ctrld,left,right,up,down,kbd"
+}

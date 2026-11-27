@@ -1,0 +1,244 @@
+package app.termsail
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import androidx.fragment.app.Fragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import app.termsail.databinding.DialogSliderBinding
+import app.termsail.databinding.FragmentSettingsBinding
+
+class SettingsFragment : Fragment() {
+
+    private var _binding: FragmentSettingsBinding? = null
+    private val binding get() = _binding!!
+
+    override fun onCreateView(
+        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+    ): View {
+        _binding = FragmentSettingsBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        binding.rowFont.tvTitle.text = "Font & colours"
+        binding.rowFont.root.setOnClickListener { showFontDialog() }
+
+        binding.rowTermType.tvTitle.text = "Terminal type"
+        binding.rowTermType.root.setOnClickListener {
+            val types = listOf("xterm-256color", "xterm", "vt100", "linux", "ansi")
+            showList("Terminal type", types, Prefs.termType) {
+                Prefs.termType = it
+                SessionManager.notifyChanged()
+                refreshSubs()
+            }
+        }
+
+        binding.rowHotkeys.tvTitle.text = "Hotkeys settings"
+        binding.rowHotkeys.root.setOnClickListener {
+            val opts = arrayOf<CharSequence>("On", "Off")
+            val current = if (Prefs.hotkeysEnabled) 0 else 1
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Hotkeys settings")
+                .setSingleChoiceItems(opts, current) { d, which ->
+                    Prefs.hotkeysEnabled = which == 0
+                    (activity as? MainActivity)?.applyHotkeysInConnections()
+                    refreshSubs()
+                    d.dismiss()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+
+        binding.rowKeys.tvTitle.text = "Customize keyboard"
+        binding.rowKeys.root.setOnClickListener { showKeysDialog() }
+
+        binding.rowBuffer.tvTitle.text = "Terminal back buffer size"
+        binding.rowBuffer.root.setOnClickListener { showSliderDialog() }
+
+        binding.rowBell.tvTitle.text = "Bell settings"
+        binding.rowBell.root.setOnClickListener { showBellDialog() }
+
+        binding.rowAbout.tvTitle.text = "TermSail 0.1.0"
+        binding.rowAbout.tvSub.visibility = View.VISIBLE
+        binding.rowAbout.tvSub.text =
+            "MIT licensed · No accounts · No cloud · No analytics"
+        binding.rowAbout.root.setOnClickListener { showAboutDialog() }
+
+        refreshSubs()
+    }
+
+    override fun onDestroyView() {
+        _binding = null
+        super.onDestroyView()
+    }
+
+    private fun refreshSubs() {
+        val b = _binding ?: return
+
+        b.rowFont.tvSub.visibility = View.VISIBLE
+        b.rowFont.tvSub.text = "${fontName()} · ${Prefs.fontSize} sp · ${paletteName()}"
+
+        b.rowTermType.tvSub.visibility = View.VISIBLE
+        b.rowTermType.tvSub.text = Prefs.termType + "  (new connections)"
+
+        b.rowHotkeys.tvSub.visibility = View.VISIBLE
+        b.rowHotkeys.tvSub.text = "Use Ctrl  ·  ${if (Prefs.hotkeysEnabled) "On" else "Off"}"
+
+        b.rowKeys.tvSub.visibility = View.VISIBLE
+        b.rowKeys.tvSub.text = Prefs.hotkeysOrder
+
+        b.rowBuffer.tvSub.visibility = View.VISIBLE
+        b.rowBuffer.tvSub.text = "${Prefs.scrollback} lines"
+
+        b.rowBell.tvSub.visibility = View.VISIBLE
+        b.rowBell.tvSub.text = buildString {
+            append(if (Prefs.bellVibrate) "Vibration" else "No vibration")
+            append(if (Prefs.bellSound) " and Sound" else " and no Sound")
+        }
+    }
+
+    private fun fontName(): String =
+        if (Prefs.font == "source") "Source Code Pro" else "System monospace"
+
+    private fun paletteName(): String = ColorSchemes.forName(Prefs.palette).display
+
+    private fun showFontDialog() {
+        val opts = arrayOf("Typeface", "Text size", "Colour palette")
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Font & colours")
+            .setItems(opts) { _, which ->
+                when (which) {
+                    0 -> {
+                        val fonts = mutableListOf("System monospace")
+                        val hasBundled =
+                            resources.getIdentifier("source_code_pro", "font", requireContext().packageName) != 0
+                        if (hasBundled) fonts.add("Source Code Pro")
+                        showList("Typeface", fonts, fontName()) { pick ->
+                            Prefs.font = if (pick.startsWith("Source")) "source" else "system"
+                            SessionManager.all().forEach { s -> /* views re-read prefs on next rebuild */ }
+                            refreshSubs()
+                        }
+                    }
+                    1 -> {
+                        val sizes = (8..26).map { "$it sp" }
+                        showList("Text size", sizes, "${Prefs.fontSize} sp") {
+                            Prefs.fontSize = it.removeSuffix(" sp").toInt()
+                            SessionManager.notifyChanged()
+                            refreshSubs()
+                        }
+                    }
+                    2 -> {
+                        showList("Colour palette", ColorSchemes.SCHEMES.map { it.display }, paletteName()) { pick ->
+                            Prefs.palette = ColorSchemes.SCHEMES.first { it.display == pick }.id
+                            SessionManager.notifyChanged()
+                            refreshSubs()
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun showList(title: String, items: List<String>, current: String, onPick: (String) -> Unit) {
+        val arr = items.toTypedArray()
+        val checked = items.indexOf(current)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setSingleChoiceItems(arr, checked) { d, which ->
+                onPick(items[which])
+                d.dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showKeysDialog() {
+        val input = EditText(requireContext())
+        input.setText(Prefs.hotkeysOrder)
+        input.setSelection(input.text.length)
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        input.setPadding(pad, pad, pad, 0)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Customize keyboard")
+            .setMessage("Comma-separated tokens: ctrl, esc, tab, copy, paste, ctrlc, ctrld, tilde, pipe, left, right, up, down, kbd")
+            .setView(input)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    Prefs.hotkeysOrder = value
+                    (activity as? MainActivity)?.applyHotkeysInConnections()
+                    refreshSubs()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showSliderDialog() {
+        val dialogBinding = DialogSliderBinding.inflate(LayoutInflater.from(requireContext()))
+        dialogBinding.seek.max = 99
+        dialogBinding.seek.progress = (Prefs.scrollback / 100 - 1).coerceIn(0, 99)
+        dialogBinding.tvValue.text = "${Prefs.scrollback} lines"
+        dialogBinding.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                dialogBinding.tvValue.text = "${(progress + 1) * 100} lines"
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Terminal back buffer size")
+            .setView(dialogBinding.root)
+            .setPositiveButton(R.string.save) { _, _ ->
+                Prefs.scrollback = (dialogBinding.seek.progress + 1) * 100
+                refreshSubs()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showBellDialog() {
+        val container = LinearLayout(requireContext())
+        container.orientation = LinearLayout.VERTICAL
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        container.setPadding(pad, pad, pad, 0)
+        val vibrate = MaterialSwitch(requireContext())
+        vibrate.text = "Vibration"
+        vibrate.isChecked = Prefs.bellVibrate
+        val sound = MaterialSwitch(requireContext())
+        sound.text = "Sound"
+        sound.isChecked = Prefs.bellSound
+        container.addView(vibrate)
+        container.addView(sound)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Bell settings")
+            .setView(container)
+            .setPositiveButton(R.string.save) { _, _ ->
+                Prefs.bellVibrate = vibrate.isChecked
+                Prefs.bellSound = sound.isChecked
+                refreshSubs()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showAboutDialog() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("TermSail")
+            .setMessage(
+                "A free, open-source SSH client for Android.\n\n" +
+                    "MIT License (app), OFL (Source Code Pro), Apache 2.0 (sshj, MINA, BouncyCastle).\n\n" +
+                    "No accounts. No telemetry. Host keys are pinned locally."
+            )
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+}

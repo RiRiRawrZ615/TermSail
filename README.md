@@ -1,0 +1,73 @@
+# TermSail
+
+A free, open-source SSH client for Android, built as a lightweight alternative to Termius.
+Dark host list, session tabs, a real terminal, hotkey row, scrollback, 256-color/truecolor
+support - no account, no cloud, no telemetry.
+
+Built for people who got tired of heavy SSH apps eating battery: no WebView, no Electron,
+no background service, no keepalive pings while the screen is off. Native views, one reader
+thread per connection, and rendering only when data actually arrives.
+
+## Screens
+
+- **Vaults** - host list with search and sort, blue host tiles, "Active" state and session
+  count badges, FAB to add a host, long-press for Connect / Edit / Delete.
+- **Connections** - top session tabs with titles (follows OSC window-title reports, like a
+  real terminal would), quick-connect bar accepting `ssh user@host -p 2222`, embedded
+  terminals, extra-keys hotkey row.
+- **Settings** - Font & colours (typeface / size / palette), terminal type, hotkey enable +
+  reorder, back buffer size, bell (vibration / sound).
+
+## Terminal emulator (written from scratch)
+
+Pure-Kotlin VT100/xterm subset: SGR (16/256-color + truecolor, bold/italic/underline/
+inverse/faint/hidden), scroll regions, scrollback with pull-back-on-scroll-down, alt screen
+(DECALTBUF 47/1047/1049), DECSTBM, DECOM, DECTCEM, DECCKM (application cursor keys),
+bracketed paste mode, OSC 0/2 titles, OSC 4/10/11 color overrides, OSC 52 clipboard, DEC
+line-drawing charset (vim/htop frames), CPR/DSR/DA device reports, RIS, save/restore cursor,
+IL/DL/ICH/DCH/ECH, resize reflow with scrollback.
+
+Battery choices: no wakelock, no foreground service, no polling, sessions live only while
+the app is open, scrollback is capped (default 1000 lines, adjustable 100-10000), and
+repaints are event-driven.
+
+## SSH
+
+- sshj (Apache 2.0) transport: ed25519 / RSA / ECDSA / DSA, password auth, key auth,
+  host-key pinning (TOFU with fingerprint confirm dialog, SHA-256 fingerprints stored
+  locally).
+- Host keys: PEM (PKCS#1/PKCS#8) and PuTTY .ppk import via the storage browser.
+  New-style OpenSSH keys with bcrypt KDF work through BouncyCastle; keys protected with a
+  passphrase are not prompted for one yet (strip the passphrase or re-export).
+- PTY: TERM is configurable (xterm-256color default), window-change (SIGWINCH) sent on
+  rotation/resize.
+
+## Known v0.1 limitations
+
+- Sessions end when you swipe the app away (no foreground service - this is also why it
+  sips battery; Termius-style "keep running forever" costs exactly that).
+- Host passwords are stored unencrypted in app-private storage (no account passphrase
+  system in v1). Hosts file: app-private `filesDir/hosts.json`.
+- No SFTP, no port forwarding, no jump hosts / proxy yet.
+- No mouse-reporting passthrough (apps requesting mouse mode just won't get clicks).
+- One vault ("Personal") - no multi-vault or team sharing (deliberate: no account).
+
+## Building
+
+Requirements: JDK 17, Android SDK platform 35 + build-tools 34/35, Gradle 8.9.
+
+    ./gradlew :app:assembleRelease    # or: gradle :app:assembleRelease
+
+The release APK is signed with the checked-in `app/termsail.keystore`
+(store/key password `termsail`, alias `termsail`) - a convenience keystore. Replace it
+with your own before publishing:
+
+    keytool -genkeypair -keystore app/termsail.keystore -alias termsail \
+        -keyalg RSA -keysize 2048 -validity 10950
+
+Install on a phone:
+
+    adb install -r app/build/outputs/apk/release/app-release.apk
+
+Licenses: app MIT; Source Code Pro OFL (see LICENSE-OFL.txt); sshj / BouncyCastle /
+slf4j / AndroidX Apache 2.0.

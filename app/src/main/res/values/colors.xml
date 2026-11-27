@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="screen_bg">#14161F</color>
+    <color name="surface_bg">#1B1E2B</color>
+    <color name="card_bg">#232736</color>
+    <color name="card_stroke">#2E3344</color>
+    <color name="tile_bg">#2E5B9E</color>
+    <color name="accent">#4E8AF8</color>
+    <color name="accent_dim">#2C4A78</color>
+    <color name="text_primary">#E7EAF3</color>
+    <color name="text_secondary">#929AB0</color>
+    <color name="icon_bg">#27477E</color>
+    <color name="danger">#E5534B</color>
+</resources>
