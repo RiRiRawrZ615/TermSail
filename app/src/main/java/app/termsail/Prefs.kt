@@ -35,8 +35,9 @@ object Prefs {
     var scrollback: Int
         get() = sp.getInt("scrollback", 1000)
         set(v) {
+            // Transcript length is fixed when a session's emulator is created; this
+            // applies to connections opened from now on.
             sp.edit().putInt("scrollback", v).apply()
-            SessionManager.all().forEach { it.buffer.setMaxScrollback(v) }
         }
 
     var bellVibrate: Boolean

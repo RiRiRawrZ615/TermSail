@@ -9,12 +9,16 @@ import android.widget.FrameLayout
 import androidx.fragment.app.Fragment
 import app.termsail.databinding.FragmentSessionBinding
 import app.termsail.databinding.ItemConnTabBinding
+import com.termux.view.TerminalView
 
 /**
  * Full-screen session view, modelled on Termius: the terminal fills the screen and the
  * session tab bar plus hotkey row form a stack that sits directly above the keyboard
  * (MainActivity pads this view's bottom by the IME inset), instead of the terminal being
  * squeezed between fixed bars like before.
+ *
+ * Rendering is the vendored Termux TerminalView; each session brings its own
+ * SshTermHost (Termux-derived emulation over an SSH channel).
  */
 class SessionFragment : Fragment() {
 
@@ -63,7 +67,10 @@ class SessionFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        for (v in termViews.values) binding.termFrame.removeView(v)
+        for ((id, v) in termViews) {
+            binding.termFrame.removeView(v)
+            SessionManager.all().find { it.id == id }?.attachView(null)
+        }
         termViews.clear()
         _binding = null
         super.onDestroyView()
@@ -82,15 +89,28 @@ class SessionFragment : Fragment() {
 
     fun applyHotkeysVisibility() {
         val b = _binding ?: return
-        b.hotkeys.rebuild()
-        b.hotkeys.visibility = if (Prefs.hotkeysEnabled) View.VISIBLE else View.GONE
+        b.hotkeysScroll.visibility = if (Prefs.hotkeysEnabled) View.VISIBLE else View.GONE
+    }
+
+    private fun newTerminalView(s: SshSession): TerminalView {
+        val v = TerminalView(requireContext(), null)
+        v.setTerminalViewClient(TermSailViewClient({
+            TermPalette.apply(v)
+            Log.i(TAG, "emulator set for session ${s.id}")
+        }))
+        v.attachSession(s.termHost)
+        s.attachView(v)
+        TermPalette.apply(v)
+        return v
     }
 
     private fun rebuild() {
         val b = _binding ?: return
         val sessions = SessionManager.all()
 
-        for (v in termViews.values) v.refreshStyleIfStale()
+        // Font/palette/size changes in Settings only fire notifyChanged; push the new
+        // style into every live view even when the session signature is unchanged.
+        for (v in termViews.values) TermPalette.apply(v)
 
         // Skip no-op rebuilds: OSC title churn used to rebuild the strip per update,
         // which also ate taps mid-gesture.
@@ -99,7 +119,6 @@ class SessionFragment : Fragment() {
             for (s in sessions) append(s.id).append(':').append(s.state).append(':').append(s.title).append(';')
         }
         if (sig == lastSignature && termViews.size == sessions.size) {
-            Log.i(TAG, "rebuild skipped (unchanged) sessions=${sessions.size}")
             return
         }
         Log.i(TAG, "rebuild sessions=${sessions.size} views=${termViews.size} sel=$selectedId")
@@ -123,12 +142,11 @@ class SessionFragment : Fragment() {
         val live = sessions.map { it.id }.toSet()
         for (s in sessions) {
             if (!termViews.containsKey(s.id)) {
-                val tv = TerminalView(requireContext())
+                val tv = newTerminalView(s)
                 b.termFrame.addView(tv, FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 ))
-                tv.bindSession(s)
                 termViews[s.id] = tv
             }
         }
@@ -146,11 +164,13 @@ class SessionFragment : Fragment() {
         for ((id, v) in termViews) {
             val show = id == selectedId
             v.visibility = if (show) View.VISIBLE else View.GONE
-            if (show && id in live) {
-                v.session?.let { b.hotkeys.bind(v) }
-            }
         }
-        b.hotkeys.visibility =
+        val sel = termViews[selectedId]
+        if (sel != null) {
+            HotkeyBar.wire(b.hotkeysStrip, sel, SessionManager.all().first { it.id == selectedId }.termHost,
+                Prefs.hotkeysOrder)
+        }
+        b.hotkeysScroll.visibility =
             if (Prefs.hotkeysEnabled && sessions.isNotEmpty()) View.VISIBLE else View.GONE
 
         if (sessions.isEmpty()) {

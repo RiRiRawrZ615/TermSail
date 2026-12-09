@@ -1,13 +1,18 @@
 package app.termsail
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Handler
-import android.util.Log
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Base64
+import android.util.Log
+import android.view.View
+import com.termux.terminal.SshTermHost
+import com.termux.terminal.TerminalSessionClient
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.connection.channel.direct.PTYMode
 import net.schmizz.sshj.connection.channel.direct.Session
@@ -17,11 +22,17 @@ import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.PublicKey
 
-class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
+/**
+ * One SSH connection: sshj transport on one side, a Termux-derived SshTermHost
+ * (terminal emulation) on the other. Remote bytes are queued by the reader thread
+ * and appended on the main thread by the host, so the emulator never sees two
+ * threads at once.
+ */
+class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, TerminalSessionClient {
 
     enum class State { IDLE, CONNECTING, CONNECTED, FAILED, CLOSED }
 
-    val buffer = TerminalBuffer(80, 24, Prefs.scrollback)
+    val termHost = SshTermHost(this, this, Prefs.scrollback)
 
     @Volatile
     var state = State.IDLE
@@ -35,36 +46,18 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
     private var out: java.io.OutputStream? = null
     private val outLock = Any()
     private var readerThread: Thread? = null
-    private var view: TerminalView? = null
-
     private var termCols = 0
     private var termRows = 0
     @Volatile
     private var closedByUser = false
+    private var pendingError: String? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    val title: String get() = buffer.windowTitle.ifEmpty { host.name }
+    val title: String get() = termHost.getTitle()?.takeIf { it.isNotEmpty() } ?: host.name
 
-    init { buffer.listener = this }
-
-    fun attachView(v: TerminalView) {
-        view = v
-    }
-
-    fun onTerminalSize(c: Int, r: Int) {
-        if (c < 2 || r < 2) return
-        termCols = c
-        termRows = r
-        when (state) {
-            State.IDLE -> start()
-            State.CONNECTED -> winch(c, r)
-            else -> {}
-        }
-    }
-
-    private fun winch(c: Int, r: Int) {
-        runCatching { shell?.changeWindowDimensions(c, r, 0, 0) }
+    fun attachView(v: View?) {
+        termHost.viewRef = v
     }
 
     fun start() {
@@ -72,8 +65,6 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
         state = State.CONNECTING
         Log.i(TAG, "session $id: start connecting ${host.user}@${host.host}:${host.port} auth=${host.auth}")
         SessionManager.notifyChanged()
-        buffer.feedText("\u001b[2J\u001b[38;5;244mConnecting to ${host.user}@${host.host}:${host.port}...\u001b[0m\r\n\r\n")
-        pingView()
         Thread({
             runCatching { connectFlow() }.onFailure { fail(it) }
         }, "ssh-$id").start()
@@ -98,7 +89,6 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
         lastError = null
         Log.i(TAG, "session $id: CONNECTED, shell started ($cols x $rows)")
         SessionManager.notifyChanged()
-        pingView()
         readerThread = Thread({ readerLoop(sh) }, "ssh-io-$id").also { it.start() }
     }
 
@@ -162,8 +152,7 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
                 val n = ins.read(arr)
                 if (n < 0) break
                 if (n == 0) continue
-                synchronized(buffer) { buffer.feed(arr, 0, n) }
-                view?.onOutputAvailable()
+                termHost.appendFromRemote(arr, 0, n)
             }
         } catch (e: Exception) {
             if (closedByUser) return
@@ -173,8 +162,7 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
         state = State.FAILED
         lastError = reason
         Log.w(TAG, "session $id: reader ended: $reason")
-        buffer.feedText("\r\n\u001b[31m[$reason]\u001b[0m\r\n")
-        pingView()
+        reportError(reason)
         SessionManager.notifyChanged()
     }
 
@@ -192,9 +180,23 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
         lastError = friendly(e)
         state = State.FAILED
         Log.w(TAG, "session $id: connect failed: $lastError", e)
-        buffer.feedText("\r\n\u001b[31m[${friendly(e)}]\u001b[0m\r\n")
-        pingView()
+        reportError(lastError!!)
         SessionManager.notifyChanged()
+    }
+
+    /** Errors are only paintable once the emulator exists (created by the view's first
+     *  updateSize). Before that they are held and flushed when the emulator appears. */
+    private fun reportError(reason: String) {
+        mainHandler.post {
+            val em = termHost.mEmulator
+            if (em != null) {
+                val bytes = ("\r\n\u001b[31m[$reason]\u001b[0m\r\n").toByteArray(Charsets.UTF_8)
+                em.append(bytes, bytes.size)
+                termHost.viewRef?.postInvalidateOnAnimation()
+            } else {
+                pendingError = reason
+            }
+        }
     }
 
     fun write(bytes: ByteArray) {
@@ -204,9 +206,61 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
 
     fun writeUtf8(s: String) = write(s.toByteArray(Charsets.UTF_8))
 
-    // ------------------------------------------------------------------ buffer listener
+    // ------------------------------------------------------------------ SshTermHost.Remote
 
-    override fun onBell() {
+    override fun writeRemote(data: ByteArray, offset: Int, count: Int) {
+        if (offset == 0 && count == data.size) write(data)
+        else write(data.copyOfRange(offset, offset + count))
+    }
+
+    override fun resizeRemote(columns: Int, rows: Int) {
+        termCols = columns
+        termRows = rows
+        if (state == State.CONNECTED) {
+            runCatching { shell?.changeWindowDimensions(columns, rows, 0, 0) }
+        }
+        // Flush an error held from before the emulator existed.
+        val pending = pendingError
+        if (pending != null && termHost.mEmulator != null) {
+            pendingError = null
+            val bytes = ("\r\n\u001b[31m[$pending]\u001b[0m\r\n").toByteArray(Charsets.UTF_8)
+            termHost.mEmulator.append(bytes, bytes.size)
+            termHost.viewRef?.postInvalidateOnAnimation()
+        }
+    }
+
+    // ------------------------------------------------------------------ TerminalSessionClient
+
+    override fun onTextChanged(changedSession: SshTermHost) {
+        mainHandler.post { changedSession.viewRef?.postInvalidateOnAnimation() }
+    }
+
+    override fun onTitleChanged(changedSession: SshTermHost) {
+        mainHandler.post { SessionManager.notifyChanged() }
+    }
+
+    override fun onSessionFinished(finishedSession: SshTermHost) {
+        mainHandler.post {
+            if (state != State.CLOSED) {
+                state = State.CLOSED
+                SessionManager.notifyChanged()
+            }
+        }
+    }
+
+    override fun onCopyTextToClipboard(session: SshTermHost, text: String) {
+        val cm = SessionManager.appContext.getSystemService(ClipboardManager::class.java)
+        cm?.setPrimaryClip(ClipData.newPlainText("TermSail", text))
+    }
+
+    override fun onPasteTextFromClipboard(session: SshTermHost?) {
+        val cm = SessionManager.appContext.getSystemService(ClipboardManager::class.java) ?: return
+        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+            ?.coerceToText(SessionManager.appContext)?.toString() ?: return
+        if (text.isNotEmpty()) writeUtf8(text)
+    }
+
+    override fun onBell(session: SshTermHost) {
         if (Prefs.bellVibrate) {
             runCatching {
                 val vib = SessionManager.appContext.getSystemService(Vibrator::class.java)
@@ -222,17 +276,25 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
         }
     }
 
-    override fun onTitle(title: String) {
-        mainHandler.post { SessionManager.notifyChanged() }
+    override fun onColorsChanged(session: SshTermHost) {
+        mainHandler.post { session.viewRef?.postInvalidateOnAnimation() }
     }
 
-    override fun onReply(text: String) {
-        writeUtf8(text)
+    override fun onTerminalCursorStateChange(state: Boolean) {
+        mainHandler.post { termHost.viewRef?.postInvalidateOnAnimation() }
     }
 
-    override fun onClipboard(text: String) {
-        mainHandler.post { view?.setClipboardText(text) }
-    }
+    override fun setTerminalShellPid(session: SshTermHost, pid: Int) { /* remote shell */ }
+
+    override fun getTerminalCursorStyle(): Int = 0 // block
+
+    override fun logError(tag: String, message: String) { Log.e(tag, message) }
+    override fun logWarn(tag: String, message: String) { Log.w(tag, message) }
+    override fun logInfo(tag: String, message: String) { Log.i(tag, message) }
+    override fun logDebug(tag: String, message: String) { Log.d(tag, message) }
+    override fun logVerbose(tag: String, message: String) { Log.v(tag, message) }
+    override fun logStackTraceWithMessage(tag: String, message: String, e: Exception) { Log.w(tag, message, e) }
+    override fun logStackTrace(tag: String, e: Exception) { Log.w(tag, tag, e) }
 
     // ------------------------------------------------------------------ teardown
 
@@ -243,11 +305,6 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
         runCatching { shell?.close() }
         runCatching { sshSession?.close() }
         runCatching { client?.disconnect() }
-        pingView()
-    }
-
-    private fun pingView() {
-        mainHandler.post { view?.invalidate() }
     }
 
     private companion object {

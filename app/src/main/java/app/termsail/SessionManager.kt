@@ -59,7 +59,11 @@ object SessionManager {
     }
 
     fun refreshTerminalStyles() {
-        all().forEach { s -> mainHandler.post { s.buffer.setMaxScrollback(Prefs.scrollback) } }
+        all().forEach { s ->
+            mainHandler.post {
+                (s.termHost.viewRef as? com.termux.view.TerminalView)?.let { TermPalette.apply(it) }
+            }
+        }
     }
 
     fun addListener(l: Listener) {

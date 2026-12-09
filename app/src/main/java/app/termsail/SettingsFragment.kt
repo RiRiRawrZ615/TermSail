@@ -123,7 +123,7 @@ class SettingsFragment : Fragment() {
                         if (hasBundled) fonts.add("Source Code Pro")
                         showList("Typeface", fonts, fontName()) { pick ->
                             Prefs.font = if (pick.startsWith("Source")) "source" else "system"
-                            SessionManager.notifyChanged() // live views re-read style via refreshStyleIfStale
+                            SessionManager.refreshTerminalStyles()
                             refreshSubs()
                         }
                     }
@@ -131,14 +131,14 @@ class SettingsFragment : Fragment() {
                         val sizes = (8..26).map { "$it sp" }
                         showList("Text size", sizes, "${Prefs.fontSize} sp") {
                             Prefs.fontSize = it.removeSuffix(" sp").toInt()
-                            SessionManager.notifyChanged()
+                            SessionManager.refreshTerminalStyles()
                             refreshSubs()
                         }
                     }
                     2 -> {
                         showList("Colour palette", ColorSchemes.SCHEMES.map { it.display }, paletteName()) { pick ->
                             Prefs.palette = ColorSchemes.SCHEMES.first { it.display == pick }.id
-                            SessionManager.notifyChanged()
+                            SessionManager.refreshTerminalStyles()
                             refreshSubs()
                         }
                     }
@@ -235,7 +235,8 @@ class SettingsFragment : Fragment() {
             .setTitle("TermSail")
             .setMessage(
                 "A free, open-source SSH client for Android.\n\n" +
-                    "MIT License (app), OFL (Source Code Pro), Apache 2.0 (sshj, MINA, BouncyCastle).\n\n" +
+                    "MIT License (app), OFL (Source Code Pro), Apache 2.0 (sshj, MINA, BouncyCastle, " +
+                    "terminal emulation vendored from Termux / jackpal Android-Terminal-Emulator).\n\n" +
                     "No accounts. No telemetry. Host keys are pinned locally."
             )
             .setPositiveButton(android.R.string.ok, null)

@@ -1,0 +1,14 @@
+TermSail includes vendored terminal emulation code.
+
+- app/src/main/java/com/termux/terminal/ and app/src/main/java/com/termux/view/
+  are derived from the Termux terminal-emulator and terminal-view libraries
+  (https://github.com/termux/termux-app), which per Termux's LICENSE.md are
+  released under Apache License 2.0 as code originating from "Terminal
+  Emulator for Android" (https://github.com/jackpal/Android-Terminal-Emulator).
+  Modifications for TermSail: TerminalSession/JNI (local-PTY session) removed
+  and replaced by SshTermHost (SSH-channel session); TerminalSession type
+  references renamed to SshTermHost; R references repointed to this app.
+
+- Source Code Pro font (res/font) is licensed under the SIL Open Font License.
+
+- sshj, Apache MINA, BouncyCastle and the eddsa provider are Apache 2.0.
