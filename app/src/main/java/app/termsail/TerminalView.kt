@@ -6,18 +6,20 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.InputConnection
 import android.util.AttributeSet
-import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -31,7 +33,14 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
 
     private var ctrlArmed = false
     private var scrollOffset = 0
+
+    /** Mirrors real IME visibility (kept in sync by the insets listener below).
+     *  The old code set this optimistically and never cleared it, so once the keyboard
+     *  was dismissed by gesture/back the view believed it was still up and taps
+     *  stopped re-showing it. */
     private var keyboardShown = false
+
+    private var styleKey = ""
 
     private var blinkOn = true
     private val blinkHandler = Handler(Looper.getMainLooper())
@@ -58,14 +67,36 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
         isClickable = true
         keepScreenOn = true
         refreshStyle()
+        styleKey = currentStyleKey()
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Accurate keyboardShown tracking: the platform reports IME insets, so the
+            // flag follows the real keyboard state instead of going stale.
+            ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+                keyboardShown = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0
+                insets
+            }
+        }
     }
 
     private val buffer get() = session?.buffer
 
+    private fun currentStyleKey() =
+        Prefs.palette + "|" + Prefs.font + "|" + Prefs.fontSize
+
+    /** Re-applies font/palette settings if they changed since the last draw. */
+    fun refreshStyleIfStale() {
+        val k = currentStyleKey()
+        if (k != styleKey) {
+            styleKey = k
+            refreshStyle()
+        }
+    }
+
     fun refreshStyle() {
         scheme = ColorSchemes.forName(Prefs.palette)
         val sizeSp = Prefs.fontSize.coerceIn(6, 40)
-        paint.textSize = sizeSp * resources.displayMetrics.scaledDensity
+        // scaledDensity is deprecated; density x fontScale is the same value.
+        paint.textSize = sizeSp * resources.displayMetrics.density * resources.configuration.fontScale
         val fid = resources.getIdentifier("source_code_pro", "font", context.packageName)
         paint.typeface = if (Prefs.font == "source" && fid != 0) resources.getFont(fid)
         else Typeface.MONOSPACE
@@ -101,6 +132,8 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         blinkHandler.postDelayed(blinkRunnable, 530)
+        // Kick the insets pipeline so keyboardShown starts truthful.
+        if (Build.VERSION.SDK_INT >= 30) ViewCompat.requestApplyInsets(this)
     }
 
     override fun onDetachedFromWindow() {
@@ -109,6 +142,7 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
     }
 
     fun onOutputAvailable() {
+        refreshStyleIfStale()
         if (scrollOffset != 0 && !dragging) scrollOffset = 0
         postInvalidateOnAnimation()
     }
@@ -263,7 +297,10 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
                 return true
             }
             override fun deleteSurroundingText(before: Int, after: Int): Boolean {
-                if (before > 0) session?.write(byteArrayOf(0x7F))
+                // Send one backspace per character; the old code emitted a single DEL
+                // no matter how many chars the IME asked to remove.
+                repeat(before.coerceIn(0, 64)) { session?.write(byteArrayOf(0x7F)) }
+                repeat(after.coerceIn(0, 64)) { session?.writeUtf8("\u001b[3~") }
                 return true
             }
             override fun setComposingText(text: CharSequence, newline: Int): Boolean = true
@@ -442,11 +479,11 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
             MotionEvent.ACTION_UP -> {
                 if (!dragging) {
                     requestFocus()
-                    if (!keyboardShown) {
-                        val imm = context.getSystemService(InputMethodManager::class.java)
-                        imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
-                        keyboardShown = true
-                    }
+                    // Always ask for the keyboard: showSoftInput is a no-op when it is
+                    // already up, so a stale flag can never wedge the tap-to-type path.
+                    val imm = context.getSystemService(InputMethodManager::class.java)
+                    imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                    keyboardShown = true
                 }
                 dragging = false
             }

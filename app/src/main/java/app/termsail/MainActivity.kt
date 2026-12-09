@@ -1,13 +1,20 @@
 package app.termsail
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import app.termsail.databinding.ActivityMainBinding
@@ -28,6 +35,20 @@ class MainActivity : AppCompatActivity(), Prompter {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        if (Build.VERSION.SDK_INT >= 35) {
+            // Android 15 enforces edge-to-edge and ignores adjustResize, so pad the
+            // content for system bars and the IME by hand. This reproduces the old
+            // resize behaviour: the terminal shrinks above the keyboard instead of
+            // being covered by it. Below 35 the manifest's adjustResize still applies.
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+                val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                v.updatePadding(top = sys.top, bottom = maxOf(sys.bottom, ime.bottom))
+                insets
+            }
+        }
 
         SessionManager.init(this)
         SessionManager.prompter = this
@@ -58,11 +79,20 @@ class MainActivity : AppCompatActivity(), Prompter {
             .commit()
     }
 
+    private val askNotifPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* denial is fine: sessions still run, the ongoing notification just stays hidden */ }
+
     fun selectConnectionsTab() {
         binding.bottomNav.selectedItemId = R.id.nav_connections
     }
 
     fun openHost(h: HostConfig) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         val s = SessionManager.openHost(h)
         selectConnectionsTab()
         mainHandler.post {

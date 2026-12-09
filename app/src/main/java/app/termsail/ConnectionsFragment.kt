@@ -19,6 +19,12 @@ class ConnectionsFragment : Fragment() {
     private val termViews = LinkedHashMap<Long, TerminalView>()
     private var selectedId = -1L
 
+    /** User pinned the quick-connect bar open with the + button. */
+    private var quickBarPinned = false
+
+    /** Signature of the last rebuilt UI; skips no-op rebuilds fired by title updates. */
+    private var lastSignature = ""
+
     private val managerListener = object : SessionManager.Listener {
         override fun onSessionsChanged() {
             if (_binding != null) rebuild()
@@ -40,7 +46,20 @@ class ConnectionsFragment : Fragment() {
                 quickConnect(); true
             } else false
         }
+        binding.btnNewConn.setOnClickListener { toggleQuickBar() }
         applyHotkeysVisibility()
+    }
+
+    /**
+     * The quick-connect bar used to sit permanently above the terminal, stealing space
+     * from every session. It is now collapsed by default and reappears either while no
+     * sessions exist or when the user opens it with the + button.
+     */
+    private fun toggleQuickBar() {
+        quickBarPinned = !quickBarPinned
+        lastSignature = "" // force a rebuild so the row state re-evaluates
+        rebuild()
+        if (quickBarPinned) binding.quickInput.requestFocus()
     }
 
     override fun onStart() {
@@ -87,6 +106,22 @@ class ConnectionsFragment : Fragment() {
         val b = _binding ?: return
         val sessions = SessionManager.all()
 
+        // Font/palette/size changes in Settings only fire notifyChanged; push the new
+        // style into every live view even when the session signature is unchanged.
+        for (v in termViews.values) v.refreshStyleIfStale()
+
+        // Title/state churn (some shells re-set the OSC title constantly) used to
+        // rebuild the whole strip per update, which also ate taps mid-gesture.
+        val sig = buildString {
+            append(selectedId).append('|')
+            for (s in sessions) append(s.id).append(':').append(s.state).append(':').append(s.title).append(';')
+        }
+        if (sig == lastSignature && termViews.size == sessions.size) return
+        lastSignature = sig
+
+        b.quickRow.visibility =
+            if (sessions.isEmpty() || quickBarPinned) View.VISIBLE else View.GONE
+
         b.tabsStrip.removeAllViews()
         for (s in sessions) {
             val tab = ItemConnTabBinding.inflate(layoutInflater, b.tabsStrip, false)
@@ -120,7 +155,10 @@ class ConnectionsFragment : Fragment() {
             termViews.remove(id)
         }
 
-        if (selectedId !in live) selectedId = sessions.lastOrNull()?.id ?: -1L
+        if (selectedId !in live) {
+            selectedId = sessions.lastOrNull()?.id ?: -1L
+            lastSignature = "" // selection moved; rebuild once more with the new tab highlighted
+        }
 
         for ((id, v) in termViews) {
             val show = id == selectedId

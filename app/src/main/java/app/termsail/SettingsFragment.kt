@@ -66,7 +66,7 @@ class SettingsFragment : Fragment() {
         binding.rowBell.tvTitle.text = "Bell settings"
         binding.rowBell.root.setOnClickListener { showBellDialog() }
 
-        binding.rowAbout.tvTitle.text = "TermSail 0.1.0"
+        binding.rowAbout.tvTitle.text = "TermSail ${BuildConfig.VERSION_NAME}"
         binding.rowAbout.tvSub.visibility = View.VISIBLE
         binding.rowAbout.tvSub.text =
             "MIT licensed · No accounts · No cloud · No analytics"
@@ -123,7 +123,7 @@ class SettingsFragment : Fragment() {
                         if (hasBundled) fonts.add("Source Code Pro")
                         showList("Typeface", fonts, fontName()) { pick ->
                             Prefs.font = if (pick.startsWith("Source")) "source" else "system"
-                            SessionManager.all().forEach { s -> /* views re-read prefs on next rebuild */ }
+                            SessionManager.notifyChanged() // live views re-read style via refreshStyleIfStale
                             refreshSubs()
                         }
                     }

@@ -156,8 +156,8 @@ object KeyFormat {
             parts.privFields.forEach { w.write(it) }
         }
         var section = check + check + privBlob
-        var pad = 8 - (section.size % 8)
-        if (pad == 8) pad = 8
+        // OpenSSH requires 1..8 bytes of sequential padding (never zero).
+        val pad = 8 - (section.size % 8)
         section += ByteArray(pad) { (it + 1).toByte() }
         return baos { w ->
             w.write("openssh-key-v1\u0000".toByteArray(Charsets.US_ASCII))
