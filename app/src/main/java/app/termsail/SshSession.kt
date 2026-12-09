@@ -3,6 +3,7 @@ package app.termsail
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Handler
+import android.util.Log
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -69,6 +70,7 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
     fun start() {
         if (state != State.IDLE) return
         state = State.CONNECTING
+        Log.i(TAG, "session $id: start connecting ${host.user}@${host.host}:${host.port} auth=${host.auth}")
         SessionManager.notifyChanged()
         buffer.feedText("\u001b[2J\u001b[38;5;244mConnecting to ${host.user}@${host.host}:${host.port}...\u001b[0m\r\n\r\n")
         pingView()
@@ -80,7 +82,7 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
     private fun connectFlow() {
         val c = SSHClient(SshCrypto.newConfig())
         client = c
-        c.setConnectTimeout(15)
+        c.setConnectTimeout(8)
         c.addHostKeyVerifier(verifier)
         c.connect(host.host, host.port)
         authenticate(c)
@@ -94,6 +96,7 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
         out = sh.getOutputStream()
         state = State.CONNECTED
         lastError = null
+        Log.i(TAG, "session $id: CONNECTED, shell started ($cols x $rows)")
         SessionManager.notifyChanged()
         pingView()
         readerThread = Thread({ readerLoop(sh) }, "ssh-io-$id").also { it.start() }
@@ -169,6 +172,7 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
         if (state == State.CLOSED) return
         state = State.FAILED
         lastError = reason
+        Log.w(TAG, "session $id: reader ended: $reason")
         buffer.feedText("\r\n\u001b[31m[$reason]\u001b[0m\r\n")
         pingView()
         SessionManager.notifyChanged()
@@ -187,6 +191,7 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
         if (closedByUser) return
         lastError = friendly(e)
         state = State.FAILED
+        Log.w(TAG, "session $id: connect failed: $lastError", e)
         buffer.feedText("\r\n\u001b[31m[${friendly(e)}]\u001b[0m\r\n")
         pingView()
         SessionManager.notifyChanged()
@@ -243,5 +248,9 @@ class SshSession(val id: Long, val host: HostConfig) : TerminalBuffer.Listener {
 
     private fun pingView() {
         mainHandler.post { view?.invalidate() }
+    }
+
+    private companion object {
+        const val TAG = "TermSailSsh"
     }
 }

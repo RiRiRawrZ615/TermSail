@@ -1,6 +1,7 @@
 package app.termsail
 
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +24,10 @@ class SessionFragment : Fragment() {
     private val termViews = LinkedHashMap<Long, TerminalView>()
     private var selectedId = -1L
     private var lastSignature = ""
+
+    /** Auto-leave is only allowed once we actually had sessions; a fresh fragment
+     *  starting with an empty list (host opened in the same tick) must not bounce. */
+    private var hadSessions = false
 
     private val managerListener = object : SessionManager.Listener {
         override fun onSessionsChanged() {
@@ -47,6 +52,7 @@ class SessionFragment : Fragment() {
 
     override fun onStart() {
         super.onStart()
+        Log.i(TAG, "session fragment onStart, sessions=${SessionManager.all().size}")
         SessionManager.addListener(managerListener)
         rebuild()
     }
@@ -92,7 +98,11 @@ class SessionFragment : Fragment() {
             append(selectedId).append('|')
             for (s in sessions) append(s.id).append(':').append(s.state).append(':').append(s.title).append(';')
         }
-        if (sig == lastSignature && termViews.size == sessions.size) return
+        if (sig == lastSignature && termViews.size == sessions.size) {
+            Log.i(TAG, "rebuild skipped (unchanged) sessions=${sessions.size}")
+            return
+        }
+        Log.i(TAG, "rebuild sessions=${sessions.size} views=${termViews.size} sel=$selectedId")
         lastSignature = sig
 
         b.tabsStrip.removeAllViews()
@@ -143,6 +153,14 @@ class SessionFragment : Fragment() {
         b.hotkeys.visibility =
             if (Prefs.hotkeysEnabled && sessions.isNotEmpty()) View.VISIBLE else View.GONE
 
-        if (sessions.isEmpty()) (activity as? MainActivity)?.leaveSessionToLanding()
+        if (sessions.isEmpty()) {
+            if (hadSessions) (activity as? MainActivity)?.leaveSessionToLanding()
+        } else {
+            hadSessions = true
+        }
+    }
+
+    private companion object {
+        const val TAG = "TermSailUI"
     }
 }

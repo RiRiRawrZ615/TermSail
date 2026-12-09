@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
+import android.util.Log
 import android.os.Looper
 import android.text.InputType
 import android.view.inputmethod.BaseInputConnection
@@ -109,9 +110,12 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
         postInvalidateOnAnimation()
     }
 
+    private var loggedNullBuffer = false
+
     fun bindSession(s: SshSession) {
         session = s
         s.attachView(this)
+        Log.i("TermSailUI", "bindSession id=${s.id} lines=${s.buffer.totalLines} size=${width}x$height")
         if (width > 0 && height > 0) reflow()
         requestFocus()
     }
@@ -142,6 +146,15 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
         blinkHandler.postDelayed(blinkRunnable, 530)
         // Kick the insets pipeline so keyboardShown starts truthful.
         if (Build.VERSION.SDK_INT >= 30) ViewCompat.requestApplyInsets(this)
+        // The view must be a passive renderer that survives re-attachment: if the system
+        // re-creates it (rotation, fragment re-add), re-sync size and repaint from the
+        // session buffer instead of showing a stale or empty screen.
+        if (session != null) {
+            post {
+                if (width > 0 && height > 0) reflow()
+                invalidate()
+            }
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -178,6 +191,10 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
     override fun onDraw(canvas: Canvas) {
         val b = buffer
         if (b == null) {
+            if (!loggedNullBuffer) {
+                loggedNullBuffer = true
+                Log.w("TermSailUI", "onDraw with NULL buffer, view=${hashCode()}")
+            }
             canvas.drawColor(if (isInEditMode) 0xFF12141C.toInt() else ColorSchemes.forName(Prefs.palette).defaultBg)
             return
         }

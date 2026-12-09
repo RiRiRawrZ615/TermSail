@@ -570,7 +570,15 @@ class TerminalBuffer(initialCols: Int, initialRows: Int, maxScrollbackIn: Int) {
         }
         writeCell(g, w)
         val nc = cursorCol + w
-        if (nc >= cols) { cursorCol = cols - 1; wrapPending = true } else cursorCol = nc
+        if (nc >= cols) {
+            cursorCol = cols - 1
+            wrapPending = true
+            // Mark the line as soft-wrapped: resize re-chunking relies on this flag to
+            // distinguish logical lines from physical rows. Without it, every resize
+            // (e.g. keyboard show/hide) re-wrapped already-wrapped lines at the wrong
+            // offsets, mangling content on screen.
+            screenRows[cursorRow].wrapped = true
+        } else cursorCol = nc
     }
 
     private fun writeCell(g: Int, w: Int) {

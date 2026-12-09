@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -47,6 +48,7 @@ class MainActivity : AppCompatActivity(), Prompter {
             ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
                 val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
                 val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                Log.i(TAG, "insets: session=${sessionVisible()} sys=$sys ime=${ime.bottom}")
                 if (sessionVisible()) {
                     binding.bottomNav.visibility = View.GONE
                     binding.sessionHost.updatePadding(
@@ -106,6 +108,7 @@ class MainActivity : AppCompatActivity(), Prompter {
 
     /** Open a terminal and switch to the full-screen session view. */
     fun openHost(h: HostConfig) {
+        Log.i(TAG, "openHost ${h.user}@${h.host}:${h.port}")
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -119,11 +122,16 @@ class MainActivity : AppCompatActivity(), Prompter {
         }
         binding.sessionHost.visibility = View.VISIBLE
         ViewCompat.requestApplyInsets(binding.root)
-        mainHandler.post { frag.openHost(h) }
+        // Apply the add-transaction synchronously: posting openHost let the fragment's
+        // onStart observe zero sessions and auto-leave back to the landing before the
+        // session existed (verified on-device 2026-12-09 via logcat + screenshot).
+        supportFragmentManager.executePendingTransactions()
+        frag.openHost(h)
     }
 
     /** Leave the session view back to the Connections landing (bottom nav returns). */
     fun leaveSessionToLanding() {
+        Log.i(TAG, "leaveSessionToLanding visible=${sessionVisible()}")
         if (!sessionVisible()) return
         binding.sessionHost.visibility = View.GONE
         ViewCompat.requestApplyInsets(binding.root)
@@ -198,5 +206,9 @@ class MainActivity : AppCompatActivity(), Prompter {
         }
         latch.await(300, TimeUnit.SECONDS)
         return result.get()
+    }
+
+    private companion object {
+        const val TAG = "TermSailUI"
     }
 }
