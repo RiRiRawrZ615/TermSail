@@ -94,10 +94,16 @@ class SessionFragment : Fragment() {
 
     private fun newTerminalView(s: SshSession): TerminalView {
         val v = TerminalView(requireContext(), null)
-        v.setTerminalViewClient(TermSailViewClient({
+        val client = TermSailViewClient({
             TermPalette.apply(v)
             Log.i(TAG, "emulator set for session ${s.id}")
-        }))
+        })
+        client.onTap = {
+            v.requestFocus()
+            val imm = requireContext().getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            imm?.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+        v.setTerminalViewClient(client)
         v.attachSession(s.termHost)
         s.attachView(v)
         TermPalette.apply(v)

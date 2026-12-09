@@ -987,6 +987,15 @@ public final class TerminalView extends View {
         int viewHeight = getHeight();
         if (viewWidth == 0 || viewHeight == 0 || mTermSession == null) return;
 
+        // TermSail guard: the renderer is only created by setTextSize/setTypeface in
+        // upstream Termux; a programmatic view can reach layout before either, and
+        // updateSize() dereferences mRenderer.mFontWidth below. Default it instead of
+        // crashing the first frame.
+        if (mRenderer == null) {
+            float density = getResources().getDisplayMetrics().density;
+            mRenderer = new TerminalRenderer((int) (14 * density), Typeface.MONOSPACE);
+        }
+
         // Set to 80 and 24 if you want to enable vttest.
         int newColumns = Math.max(4, (int) (viewWidth / mRenderer.mFontWidth));
         int newRows = Math.max(4, (viewHeight - mRenderer.mFontLineSpacingAndAscent) / mRenderer.mFontLineSpacing);

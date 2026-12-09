@@ -34,7 +34,22 @@ object TermCtrl {
 
 /** Applies TermSail palettes, font size and typeface onto a live Termux terminal view. */
 object TermPalette {
+
+    fun typefaceFor(font: String, ctx: android.content.Context): Typeface {
+        val fid = ctx.resources.getIdentifier("source_code_pro", "font", ctx.packageName)
+        return if (font == "source" && fid != 0) ctx.resources.getFont(fid) else Typeface.MONOSPACE
+    }
+
     fun apply(view: TerminalView) {
+        // Font style FIRST: Termux's TerminalView only creates its renderer inside
+        // setTextSize/setTypeface, and updateSize() (first layout) dereferences it.
+        // Skipping this before the emulator exists crashes with an NPE on mFontWidth.
+        // setTextSize takes PIXELS, prefs store sp: convert or the font renders at
+        // microscopic size on high-density screens.
+        val dm = view.resources.displayMetrics
+        val px = (Prefs.fontSize.coerceIn(6, 40) * dm.density * view.resources.configuration.fontScale).toInt()
+        view.setTextSize(px.coerceAtLeast(8))
+        view.setTypeface(typefaceFor(Prefs.font, view.context))
         val em = view.mEmulator ?: return
         val scheme = ColorSchemes.forName(Prefs.palette)
         val colors = em.mColors.mCurrentColors
@@ -42,12 +57,6 @@ object TermPalette {
         colors[TextStyle.COLOR_INDEX_FOREGROUND] = scheme.defaultFg
         colors[TextStyle.COLOR_INDEX_BACKGROUND] = scheme.defaultBg
         colors[TextStyle.COLOR_INDEX_CURSOR] = scheme.defaultFg
-        view.setTextSize(Prefs.fontSize.coerceIn(6, 40))
-        val ctx = view.context
-        val fid = ctx.resources.getIdentifier("source_code_pro", "font", ctx.packageName)
-        view.setTypeface(
-            if (Prefs.font == "source" && fid != 0) ctx.resources.getFont(fid) else Typeface.MONOSPACE
-        )
         view.onScreenUpdated()
     }
 }

@@ -3,6 +3,9 @@ package app.termsail
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +21,8 @@ import net.schmizz.sshj.connection.channel.direct.PTYMode
 import net.schmizz.sshj.connection.channel.direct.Session
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import java.net.ConnectException
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.PublicKey
@@ -70,10 +75,46 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         }, "ssh-$id").start()
     }
 
+    /**
+     * Pin this process's sockets to a Wi-Fi network that can actually reach the host.
+     * The phone may hold several networks at once (two Wi-Fi bands plus cellular) and
+     * Android's per-uid policy can route an SSH socket out one that black-holes LAN
+     * traffic, which shows up as an intermittent connect timeout while ping looks fine.
+     * Probes each validated Wi-Fi with a short TCP connect and keeps the first that
+     * answers; falls back to the default route when none do.
+     */
+    private fun bindNetworkForHost() {
+        val cm = SessionManager.appContext.getSystemService(ConnectivityManager::class.java)
+        if (cm == null) return
+        val all = runCatching { cm.allNetworks ?: emptyArray() }.getOrDefault(emptyArray<Network>())
+        val tried = ArrayList<String>()
+        for (n in all) {
+            val caps = runCatching { cm.getNetworkCapabilities(n) }.getOrNull() ?: continue
+            val isWifi = runCatching {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }.getOrDefault(false)
+            if (!isWifi) continue
+            runCatching { cm.bindProcessToNetwork(n) }
+            val ok = runCatching {
+                Socket().use { s -> s.connect(InetSocketAddress(host.host, host.port), 2500); true }
+            }.getOrDefault(false)
+            tried.add("$n=$ok")
+            Log.i(TAG, "network probe $n -> $ok")
+            if (ok) return
+        }
+        runCatching { cm.bindProcessToNetwork(null) }
+        Log.w(TAG, "no wifi network reached ${host.host}:${host.port}, tried $tried; using default route")
+    }
+
     private fun connectFlow() {
+        bindNetworkForHost()
         val c = SSHClient(SshCrypto.newConfig())
         client = c
-        c.setConnectTimeout(8)
+        // sshj's setConnectTimeout takes MILLISECONDS, not seconds: passing 8 meant an
+        // 8ms budget, so any connect slower than ARP/Wi-Fi wake died as "Connection
+        // timed out" (verified on-device 2026-12-09: socket failed "after 8ms").
+        c.setConnectTimeout(8_000)
         c.addHostKeyVerifier(verifier)
         c.connect(host.host, host.port)
         authenticate(c)

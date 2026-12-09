@@ -15,9 +15,14 @@ class TermSailViewClient(
     private val onEmulatorSetHook: (() -> Unit)? = null
 ) : TerminalViewClient {
 
+    /** Set by the fragment: focus the view and raise the keyboard on tap. */
+    var onTap: (() -> Unit)? = null
+
     override fun onScale(scale: Float): Float = scale
 
-    override fun onSingleTapUp(e: MotionEvent) { /* view handles focus itself */ }
+    override fun onSingleTapUp(e: MotionEvent) {
+        onTap?.invoke()
+    }
 
     override fun shouldBackButtonBeMappedToEscape() = true
 
