@@ -6,9 +6,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -29,6 +31,7 @@ class MainActivity : AppCompatActivity(), Prompter {
     private lateinit var hostsFragment: HostsFragment
     private lateinit var connectionsFragment: ConnectionsFragment
     private lateinit var settingsFragment: SettingsFragment
+    private var sessionFragment: SessionFragment? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,18 +40,34 @@ class MainActivity : AppCompatActivity(), Prompter {
         setContentView(binding.root)
 
         if (Build.VERSION.SDK_INT >= 35) {
-            // Android 15 enforces edge-to-edge and ignores adjustResize, so pad the
-            // content for system bars and the IME by hand. This reproduces the old
-            // resize behaviour: the terminal shrinks above the keyboard instead of
-            // being covered by it. Below 35 the manifest's adjustResize still applies.
+            // Android 15 enforces edge-to-edge and ignores adjustResize. Pad each screen
+            // by hand: status bar on top, nav bar (or the keyboard) at the bottom, so the
+            // terminal and bars sit above the IME instead of being covered or shoved.
             WindowCompat.setDecorFitsSystemWindows(window, false)
-            ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+            ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
                 val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
                 val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-                v.updatePadding(top = sys.top, bottom = maxOf(sys.bottom, ime.bottom))
+                if (sessionVisible()) {
+                    binding.bottomNav.visibility = View.GONE
+                    binding.sessionHost.updatePadding(
+                        top = sys.top,
+                        bottom = maxOf(sys.bottom, ime.bottom)
+                    )
+                } else {
+                    binding.sessionHost.visibility = View.GONE
+                    binding.body.updatePadding(top = sys.top, bottom = ime.bottom)
+                    binding.bottomNav.updatePadding(bottom = if (ime.bottom > 0) 0 else sys.bottom)
+                }
                 insets
             }
         }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (sessionVisible()) leaveSessionToLanding()
+                else { isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true }
+            }
+        })
 
         SessionManager.init(this)
         SessionManager.prompter = this
@@ -79,25 +98,36 @@ class MainActivity : AppCompatActivity(), Prompter {
             .commit()
     }
 
-    private val askNotifPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* denial is fine: sessions still run, the ongoing notification just stays hidden */ }
+    private fun sessionVisible() = binding.sessionHost.visibility == View.VISIBLE
 
-    fun selectConnectionsTab() {
+    private fun selectConnectionsTab() {
         binding.bottomNav.selectedItemId = R.id.nav_connections
     }
 
+    /** Open a terminal and switch to the full-screen session view. */
     fun openHost(h: HostConfig) {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             askNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        val s = SessionManager.openHost(h)
-        selectConnectionsTab()
-        mainHandler.post {
-            if (this::connectionsFragment.isInitialized) connectionsFragment.selectSession(s.id)
+        val frag = sessionFragment ?: SessionFragment().also {
+            sessionFragment = it
+            supportFragmentManager.beginTransaction()
+                .add(R.id.sessionHost, it, "session")
+                .commit()
         }
+        binding.sessionHost.visibility = View.VISIBLE
+        ViewCompat.requestApplyInsets(binding.root)
+        mainHandler.post { frag.openHost(h) }
+    }
+
+    /** Leave the session view back to the Connections landing (bottom nav returns). */
+    fun leaveSessionToLanding() {
+        if (!sessionVisible()) return
+        binding.sessionHost.visibility = View.GONE
+        ViewCompat.requestApplyInsets(binding.root)
+        selectConnectionsTab()
     }
 
     fun refreshHostsList() {
@@ -105,8 +135,12 @@ class MainActivity : AppCompatActivity(), Prompter {
     }
 
     fun applyHotkeysInConnections() {
-        if (this::connectionsFragment.isInitialized) connectionsFragment.applyHotkeysVisibility()
+        sessionFragment?.applyHotkeysVisibility()
     }
+
+    private val askNotifPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* denial is fine: sessions still run, the ongoing notification just stays hidden */ }
 
     // ------------------------------------------------------------------ Prompter
 

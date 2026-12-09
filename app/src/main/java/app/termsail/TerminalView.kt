@@ -124,9 +124,17 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
         session?.onTerminalSize(b.cols, b.rows)
     }
 
+    /**
+     * Reflow is debounced: layout passes during IME show/hide and fragment transitions
+     * report transient sizes, and resizing the buffer on those made the screen content
+     * jump around ("text shoved up with the keyboard"). One stable size per settle wins.
+     */
+    private val reflowRunnable = Runnable { if (width > 0 && height > 0) reflow() }
+
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
-        if (w > 0 && h > 0) reflow()
+        removeCallbacks(reflowRunnable)
+        if (w > 0 && h > 0) postDelayed(reflowRunnable, 120)
     }
 
     override fun onAttachedToWindow() {
@@ -138,6 +146,7 @@ class TerminalView(context: Context, attrs: AttributeSet? = null) : View(context
 
     override fun onDetachedFromWindow() {
         blinkHandler.removeCallbacks(blinkRunnable)
+        removeCallbacks(reflowRunnable)
         super.onDetachedFromWindow()
     }
 

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import androidx.core.app.NotificationCompat
 
 /**
  * Keeps the app process alive while SSH sessions exist, so stepping out of TermSail (recents,
@@ -90,13 +91,13 @@ class TermSailService : Service() {
             extra > 0 -> "${SessionManager.all().size} sessions: $names, +$extra more"
             else -> "${SessionManager.all().size} session(s): $names"
         }
-        return Notification.Builder(applicationContext, CHANNEL)
+        return NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("TermSail")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(0, "Stop all", stop)
+            .addAction(R.drawable.ic_close, "Stop all", stop)
             .build()
     }
 

@@ -27,4 +27,12 @@
     <string name="confirm_title">Unknown host key</string>
     <string name="trust">Trust &amp; save</string>
     <string name="reject">Reject</string>
+    <string name="new_connection">New connection</string>
+    <string name="recent_connections">Recent connections</string>
+    <string name="recent_connections_sub">Re-start one of your recent connections</string>
+    <string name="no_recents">Nothing here yet. Connections you open will show up here.</string>
+    <string name="ways_to_connect">Ways to connect</string>
+    <string name="ways_to_connect_body">Connect via SSH, discover devices on your local network, or connect directly to your devices using a serial cable.</string>
+    <string name="local">Local</string>
+    <string name="connect_sftp">Connect via SFTP</string>
 </resources>

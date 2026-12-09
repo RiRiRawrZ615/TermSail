@@ -55,6 +55,30 @@ object Prefs {
         get() = sp.getString("hotkeys_order", DEF_HOTKEYS) ?: DEF_HOTKEYS
         set(v) { sp.edit().putString("hotkeys_order", v).apply() }
 
+    /** Termius-style "Recent connections": newest first, capped at 10, deduped by user@host:port. */
+    fun recents(): List<org.json.JSONObject> {
+        val raw = sp.getString("recents", "[]") ?: "[]"
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.getJSONObject(it) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun addRecent(h: HostConfig) {
+        val older = org.json.JSONArray()
+        for (r in recents()) {
+            if (r.optString("host") == h.host && r.optInt("port") == h.port &&
+                r.optString("user") == h.user) continue
+            if (older.length() >= 9) break
+            older.put(r)
+        }
+        val entry = org.json.JSONObject()
+            .put("name", h.name).put("host", h.host).put("port", h.port).put("user", h.user)
+        val out = org.json.JSONArray().put(entry)
+        for (i in 0 until older.length()) out.put(older.get(i))
+        sp.edit().putString("recents", out.toString()).apply()
+    }
+
     fun hasKnownKey(host: String, port: Int, fp: String): Boolean =
         sp.getStringSet("known_keys", emptySet())?.contains("$host:$port|$fp") == true
 
