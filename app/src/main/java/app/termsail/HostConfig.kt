@@ -14,8 +14,7 @@ data class HostConfig(
     var password: String? = null,
     var keyPath: String? = null,
     var keyPass: String = "",
-    var mac: String = "",
-    var connectCount: Int = 0
+    var mac: String = ""
 ) {
     companion object {
         const val AUTH_NONE = "none"
@@ -32,8 +31,7 @@ data class HostConfig(
             password = if (o.isNull("password")) null else o.optString("password"),
             keyPath = if (o.isNull("keyPath")) null else o.optString("keyPath"),
             keyPass = o.optString("keyPass", ""),
-            mac = o.optString("mac", ""),
-            connectCount = o.optInt("connectCount", 0)
+            mac = o.optString("mac", "")
         )
 
         /** Parses "ssh user@host -p 2222", "user@host:2222", or "host". */
@@ -82,7 +80,6 @@ data class HostConfig(
         put("keyPath", keyPath ?: JSONObject.NULL)
         put("keyPass", keyPass)
         put("mac", mac)
-        put("connectCount", connectCount)
     }
 
     fun label(): String = name.ifEmpty { "${user}@${host}" }
