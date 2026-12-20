@@ -17,6 +17,11 @@
     <string name="connect_now">Connect now</string>
     <string name="edit_host">Edit host</string>
     <string name="delete">Delete</string>
+    <string name="snippets">Snippets</string>
+    <string name="manage_snippets">Manage snippets</string>
+    <string name="add_snippet">Add snippet</string>
+    <string name="edit_snippet">Edit snippet</string>
+    <string name="no_snippets_yet">No snippets yet. Create some from here.</string>
     <string name="host_name">Host name</string>
     <string name="address">Address</string>
     <string name="port">Port</string>

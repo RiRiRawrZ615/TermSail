@@ -29,7 +29,7 @@ Status legend: DONE = verified on device or in code; PARTIAL = exists, incomplet
 ## 3. Session tools
 | Termius feature | TermSail status |
 |---|---|
-| Snippets (saved commands, insert into session) | MISSING |
+| Snippets (saved commands, insert into session) | DONE (SnippetStore JSON + Snip chip on hotkey strip + insert/manage dialogs) |
 | Port forwarding rules (local/remote/dynamic) | MISSING |
 | SFTP file browser / transfer | MISSING |
 | Terminal autocomplete (incl. AI suggestions) | MISSING (Termux engine has no built-in autocomplete) |

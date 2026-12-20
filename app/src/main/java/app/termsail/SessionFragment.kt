@@ -99,6 +99,29 @@ class SessionFragment : Fragment() {
             imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
     }
 
+    private fun addSnippetChip(strip: android.widget.LinearLayout, s: SshSession) {
+        val density = strip.context.resources.displayMetrics.density
+        val chip = android.widget.TextView(strip.context)
+        chip.text = "Snip"
+        chip.textSize = 12f
+        chip.setTextColor(0xFFE7EAF3.toInt())
+        chip.setBackgroundResource(R.drawable.bg_chip)
+        chip.setPadding(
+            (12 * density).toInt(), (7 * density).toInt(),
+            (12 * density).toInt(), (7 * density).toInt()
+        )
+        chip.gravity = android.view.Gravity.CENTER
+        chip.isClickable = true
+        chip.isFocusable = false
+        chip.setOnClickListener { SnippetDialog.insert(this, s) }
+        val lp = android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins((3 * density).toInt(), 0, (3 * density).toInt(), 0)
+        strip.addView(chip, lp)
+    }
+
     private fun newTerminalView(s: SshSession): TerminalView {
 
         val v = TerminalView(requireContext(), null)
@@ -188,6 +211,7 @@ class SessionFragment : Fragment() {
         if (sel != null) {
             HotkeyBar.wire(b.hotkeysStrip, sel, SessionManager.all().first { it.id == selectedId }.termHost,
                 Prefs.hotkeysOrder)
+            addSnippetChip(b.hotkeysStrip, SessionManager.all().first { it.id == selectedId })
         }
         b.hotkeysScroll.visibility =
             if (Prefs.hotkeysEnabled && sessions.isNotEmpty()) View.VISIBLE else View.GONE
