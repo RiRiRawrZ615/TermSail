@@ -11,8 +11,8 @@ android {
         applicationId = "app.termsail"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.4.9"
+        versionCode = 16
+        versionName = "0.4.11"
     }
 
     signingConfigs {
