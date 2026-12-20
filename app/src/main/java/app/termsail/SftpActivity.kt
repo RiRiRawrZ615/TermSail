@@ -311,7 +311,9 @@ class SftpActivity : AppCompatActivity() {
                 pathView.text = cwd
                 adapter.notifyDataSetChanged()
             }
-        }.onFailure { err = it.message }
+        }.onFailure { err = it.message
+            Log.w("TermSail", "sftp ls failed path=$cwd", it)
+        }
         val e = err
         if (e != null) onUi { Toast.makeText(this, "SFTP: $e", Toast.LENGTH_LONG).show() }
     }
@@ -359,8 +361,12 @@ class SftpActivity : AppCompatActivity() {
             // (including rename/delete for folders) lives on long-press.
             holder.tv.setOnClickListener {
                 if (e.isDirectory) {
-                    cwd = join(e.name)
-                    refreshList()
+                    // ls() touches the socket: keep it off the main thread like
+                    // every other sshj call in this activity.
+                    background {
+                        cwd = join(e.name)
+                        refreshList()
+                    }
                 } else fileActions(e)
             }
             holder.tv.setOnLongClickListener { fileActions(e); true }
