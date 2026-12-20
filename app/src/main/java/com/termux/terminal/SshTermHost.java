@@ -56,6 +56,11 @@ public class SshTermHost extends TerminalOutput {
         if (mEmulator == null) {
             mEmulator = new TerminalEmulator(this, columns, rows, cellWidthPixels, cellHeightPixels,
                     mTranscriptRows, mClient);
+            // TermSail: bytes that arrived while connecting (banner/MOTD) can already be
+            // queued while mEmulator is still null; their drain messages are consumed
+            // and dropped, so nothing would ever render them. Poke the handler once the
+            // emulator exists so the backlog flushes.
+            mMainThreadHandler.sendEmptyMessage(MSG_NEW_INPUT);
         } else {
             mEmulator.resize(columns, rows, cellWidthPixels, cellHeightPixels);
         }

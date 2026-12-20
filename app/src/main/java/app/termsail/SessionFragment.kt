@@ -94,6 +94,7 @@ class SessionFragment : Fragment() {
 
     private fun newTerminalView(s: SshSession): TerminalView {
         val v = TerminalView(requireContext(), null)
+        v.setIsTerminalViewKeyLoggingEnabled(true)
         val client = TermSailViewClient({
             TermPalette.apply(v)
             Log.i(TAG, "emulator set for session ${s.id}")

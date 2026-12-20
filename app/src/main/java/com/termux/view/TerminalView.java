@@ -361,16 +361,20 @@ public final class TerminalView extends View {
 
             @Override
             public boolean commitText(CharSequence text, int newCursorPosition) {
-                if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) {
-                    mClient.logInfo(LOG_TAG, "IME: commitText(\"" + text + "\", " + newCursorPosition + ")");
-                }
+                mClient.logInfo(LOG_TAG, "IME: commitText(\"" + text + "\", " + newCursorPosition + ")");
                 super.commitText(text, newCursorPosition);
 
-                if (mEmulator == null) return true;
+                if (mEmulator == null) {
+                    mClient.logWarn(LOG_TAG, "IME: commitText dropped, no emulator yet");
+                    return true;
+                }
 
-                Editable content = getEditable();
-                sendTextToTerminal(content);
-                content.clear();
+                // TermSail: send the committed text directly. The old code read
+                // getEditable(), which depends on BaseInputConnection's TextView-oriented
+                // machinery; this view extends plain View, so the editable can stay empty
+                // and every keystroke was silently dropped (proven on device 2026-12-20:
+                // IME served, focus true, nothing ever reached the shell).
+                sendTextToTerminal(text);
                 return true;
             }
 
