@@ -31,7 +31,14 @@ object SessionManager {
 
     fun openHost(h: HostConfig): SshSession {
         Prefs.addRecent(h)
-        if (HostRepository.byId(h.id) != null) {
+        // Count a connect only when no session for this host is already connecting or
+        // connected: a double tap or a second entry path into the same host is a
+        // re-focus, not a new connect (RiRi saw 2 for 1 on 0.8.0).
+        val alreadyActive = synchronized(sessions) {
+            sessions.any { it.host.id == h.id &&
+                    (it.state == SshSession.State.CONNECTING || it.state == SshSession.State.CONNECTED) }
+        }
+        if (!alreadyActive && HostRepository.byId(h.id) != null) {
             h.connectCount++
             HostRepository.upsert(h)
         }
