@@ -20,6 +20,7 @@
         <include layout="@layout/item_setting" android:id="@+id/rowTermType"/>
         <include layout="@layout/item_setting" android:id="@+id/rowHotkeys"/>
         <include layout="@layout/item_setting" android:id="@+id/rowHotkeyOrder"/>
+        <include layout="@layout/item_setting" android:id="@+id/rowBackup"/>
         <include layout="@layout/item_setting" android:id="@+id/rowKeys"/>
         <include layout="@layout/item_setting" android:id="@+id/rowBuffer"/>
         <include layout="@layout/item_setting" android:id="@+id/rowBell"/>

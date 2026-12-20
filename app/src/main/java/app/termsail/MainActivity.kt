@@ -139,13 +139,13 @@ class MainActivity : AppCompatActivity(), Prompter {
         frag.openHost(h)
     }
 
-    /** Leave the session view back to the Connections landing (bottom nav returns). */
+    /** Leave the session view back to the landing; vaults is RiRi's default tab. */
     fun leaveSessionToLanding() {
         Log.i(TAG, "leaveSessionToLanding visible=${sessionVisible()}")
         if (!sessionVisible()) return
         binding.sessionHost.visibility = View.GONE
         ViewCompat.requestApplyInsets(binding.root)
-        selectConnectionsTab()
+        binding.bottomNav.selectedItemId = R.id.nav_vaults
     }
 
     fun refreshHostsList() {

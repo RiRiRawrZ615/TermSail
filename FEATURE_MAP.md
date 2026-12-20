@@ -43,7 +43,7 @@ Status legend: DONE = verified on device or in code; PARTIAL = exists, incomplet
 | Termius feature | TermSail status |
 |---|---|
 | Vaults (Personal + Team), encrypted cloud sync | INTENTIONALLY ABSENT (differentiator: local-first, no account) |
-| Export / import hosts & credentials | MISSING (planned: open JSON + standard key formats) |
+| Export / import hosts & credentials | DONE v1 (Settings Backup & restore: zip of hosts/snippets/keychain JSON + keys dir via SAF; import re-inits all stores) |
 | Logs (session/connection log viewer) | MISSING (logcat only) |
 
 ## 5. Deliberate "better than" principles

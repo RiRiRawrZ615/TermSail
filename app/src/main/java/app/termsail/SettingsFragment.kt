@@ -71,6 +71,16 @@ class SettingsFragment : Fragment() {
         binding.rowAutofit.tvTitle.text = "TUI auto-fit columns"
         binding.rowHotkeyOrder.tvTitle.text = "Reorder hotkey chips"
         binding.rowHotkeyOrder.root.setOnClickListener { showHotkeyOrderDialog() }
+        binding.rowBackup.tvTitle.text = "Backup & restore"
+        binding.rowBackup.root.setOnClickListener {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Backup & restore")
+                .setItems(arrayOf("Export config + keys to zip", "Import from zip")) { _, which ->
+                    if (which == 0) pickExport.launch("termsail-backup.zip")
+                    else pickImport.launch(arrayOf("application/zip", "*/*"))
+                }
+                .show()
+        }
         binding.rowAutofit.root.setOnClickListener {
             val opts = arrayOf("Off", "80 columns", "132 columns")
             MaterialAlertDialogBuilder(requireContext())
@@ -181,6 +191,84 @@ class SettingsFragment : Fragment() {
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    private val pickExport = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> uri?.let { doExport(it) } }
+
+    private val pickImport = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { doImport(it) } }
+
+    /** Zip hosts/snippets/keychain JSON plus the imported key files. The paywalled
+     *  feature in Termius; here it is one dialog and plain files on your own disk. */
+    private fun doExport(uri: android.net.Uri) {
+        val ctx = requireContext().applicationContext
+        val act = requireActivity()
+        Thread {
+            var err: String? = null
+            val count = intArrayOf(0)
+            runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use { os ->
+                    java.util.zip.ZipOutputStream(os).use { z ->
+                        val dir = ctx.filesDir
+                        for (name in listOf("hosts.json", "snippets.json", "keychain.json")) {
+                            val f = java.io.File(dir, name)
+                            if (f.exists()) {
+                                z.putNextEntry(java.util.zip.ZipEntry(name))
+                                f.inputStream().use { it.copyTo(z) }
+                                z.closeEntry()
+                                count[0]++
+                            }
+                        }
+                        java.io.File(dir, "keys").listFiles()?.forEach { kf ->
+                            z.putNextEntry(java.util.zip.ZipEntry("keys/" + kf.name))
+                            kf.inputStream().use { it.copyTo(z) }
+                            z.closeEntry()
+                            count[0]++
+                        }
+                    }
+                }
+            }.onFailure { err = it.message }
+            act.runOnUiThread {
+                Toast.makeText(ctx, err ?: "Exported ${'$'}{count[0]} files", Toast.LENGTH_SHORT).show()
+            }
+        }.start()
+    }
+
+    private fun doImport(uri: android.net.Uri) {
+        val ctx = requireContext().applicationContext
+        val act = requireActivity()
+        Thread {
+            var err: String? = null
+            val n = intArrayOf(0)
+            runCatching {
+                ctx.contentResolver.openInputStream(uri)?.use { ins ->
+                    java.util.zip.ZipInputStream(ins).use { z ->
+                        while (true) {
+                            val e = z.nextEntry ?: break
+                            if (e.isDirectory) continue
+                            if (e.name.startsWith("/") || e.name.contains("..")) continue
+                            val out = java.io.File(ctx.filesDir, e.name)
+                            out.parentFile?.mkdirs()
+                            out.outputStream().use { z.copyTo(it) }
+                            n[0]++
+                        }
+                    }
+                }
+            }.onFailure { err = it.message }
+            act.runOnUiThread {
+                if (err == null) {
+                    HostRepository.init(ctx)
+                    SnippetStore.init(ctx)
+                    KeychainStore.init(ctx)
+                    SessionManager.notifyChanged()
+                    refreshSubs()
+                }
+                Toast.makeText(ctx, err ?: "Imported ${'$'}{n[0]} files", Toast.LENGTH_SHORT).show()
+            }
+        }.start()
     }
 
     private fun showHotkeyOrderDialog() {

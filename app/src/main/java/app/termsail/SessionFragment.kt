@@ -103,7 +103,10 @@ class SessionFragment : Fragment() {
      *  screen, so TUI apps that demand 80/132 columns do not force manual 8px fonts. */
     private fun autoFitColumns(v: TerminalView) {
         val target = Prefs.autofitCols
-        if (target <= 0 || v.width <= 0) return
+        if (target <= 0 || v.width <= 0) {
+            android.util.Log.i("TermSail", "autofit skip target=$target width=${v.width}")
+            return
+        }
         val dm = resources.displayMetrics
         val minPx = (6f * dm.density * resources.configuration.fontScale).coerceAtLeast(6f)
         // TerminalView extends View, so no textSize/typeface getters: derive the current
@@ -119,6 +122,10 @@ class SessionFragment : Fragment() {
             cols = colsFor(v, px, paint)
         }
         if (cols >= target && px != startPx) v.setTextSize(px.toInt())
+        android.util.Log.i(
+            "TermSail",
+            "autofit target=$target startPx=$startPx chosenPx=$px cols=$cols"
+        )
     }
 
     private fun colsFor(v: TerminalView, px: Float, paint: android.text.TextPaint): Int {
@@ -171,7 +178,19 @@ class SessionFragment : Fragment() {
         TermPalette.apply(v)
         // TermSail: keyboard comes up with the terminal, not on a blind tap.
         v.post { showKeyboardFor(v) }
-        v.post { autoFitColumns(v) }
+        // Wait for a real layout pass: a single post runs before layout and v.width is
+        // still 0 there, so the old single-shot attempt silently skipped every time.
+        v.addOnLayoutChangeListener(object : android.view.View.OnLayoutChangeListener {
+            override fun onLayoutChange(
+                view: android.view.View, left: Int, top: Int, right: Int, bottom: Int,
+                oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int
+            ) {
+                if (view.width > 0) {
+                    view.removeOnLayoutChangeListener(this)
+                    view.post { autoFitColumns(v) }
+                }
+            }
+        })
         return v
     }
 
