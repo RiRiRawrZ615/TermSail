@@ -63,6 +63,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
     val title: String get() = termHost.getTitle()?.takeIf { it.isNotEmpty() } ?: host.name
 
     fun attachView(v: View?) {
+        Log.i(DIAG_TAG, "attachView " + (v?.javaClass?.simpleName ?: "null"))
         termHost.viewRef = v
     }
 
@@ -223,6 +224,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
                 val n = ins.read(arr)
                 if (n < 0) break
                 if (n == 0) continue
+                Log.i(DIAG_TAG, "reader <- $n bytes from channel")
                 termHost.appendFromRemote(arr, 0, n)
             }
         } catch (e: Exception) {
@@ -271,8 +273,19 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
     }
 
     fun write(bytes: ByteArray) {
-        val o = out ?: return
-        synchronized(outLock) { runCatching { o.write(bytes); o.flush() } }
+        val o = out
+        if (o == null) {
+            Log.w(DIAG_TAG, "write DROPPED: out stream null, state=$state")
+            return
+        }
+        synchronized(outLock) {
+            try {
+                o.write(bytes); o.flush()
+                Log.i(DIAG_TAG, "write -> socket ${bytes.size} bytes")
+            } catch (e: Exception) {
+                Log.e(DIAG_TAG, "write FAILED: " + e.javaClass.simpleName + ": " + e.message, e)
+            }
+        }
     }
 
     fun writeUtf8(s: String) = write(s.toByteArray(Charsets.UTF_8))
@@ -303,6 +316,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
     // ------------------------------------------------------------------ TerminalSessionClient
 
     override fun onTextChanged(changedSession: SshTermHost) {
+        Log.i(DIAG_TAG, "onTextChanged -> post invalidate, viewRef=" + (changedSession.viewRef != null))
         mainHandler.post { changedSession.viewRef?.postInvalidateOnAnimation() }
     }
 
@@ -380,5 +394,6 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
 
     private companion object {
         const val TAG = "TermSailSsh"
+        const val DIAG_TAG = "TermSailDiag"
     }
 }

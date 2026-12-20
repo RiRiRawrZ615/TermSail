@@ -1,6 +1,7 @@
 package com.termux.terminal;
 
 import android.os.Handler;
+import android.util.Log;
 import android.os.Looper;
 import android.os.Message;
 
@@ -69,6 +70,7 @@ public class SshTermHost extends TerminalOutput {
 
     /** Queue bytes received from the SSH channel; appended on the main thread. */
     public void appendFromRemote(byte[] data, int offset, int length) {
+        Log.i("TermSailDiag", "appendFromRemote " + length + " bytes, emulator=" + (mEmulator != null));
         if (!mRemoteToEmulatorQueue.write(data, offset, length)) return;
         mMainThreadHandler.sendEmptyMessage(MSG_NEW_INPUT);
     }
@@ -114,6 +116,7 @@ public class SshTermHost extends TerminalOutput {
 
     @Override
     public void write(byte[] data, int offset, int count) {
+        Log.i("TermSailDiag", "host.write off=" + offset + " count=" + count);
         mRemote.writeRemote(data, offset, count);
     }
 
@@ -138,6 +141,7 @@ public class SshTermHost extends TerminalOutput {
             mUtf8InputBuffer[bufferPosition++] = (byte) (0b10000000 | (codePoint >> 6));
             mUtf8InputBuffer[bufferPosition++] = (byte) (0b10000000 | (codePoint & 0b111111));
         }
+        Log.i("TermSailDiag", "writeCodePoint cp=" + codePoint + " utf8len=" + bufferPosition);
         write(mUtf8InputBuffer, 0, bufferPosition);
     }
 
@@ -184,6 +188,7 @@ public class SshTermHost extends TerminalOutput {
         public void handleMessage(Message msg) {
             if (msg.what == MSG_NEW_INPUT && mEmulator != null) {
                 int bytesRead = mRemoteToEmulatorQueue.read(mReceiveBuffer, false);
+                Log.i("TermSailDiag", "main-thread drain bytesRead=" + bytesRead);
                 if (bytesRead > 0) {
                     mEmulator.append(mReceiveBuffer, bytesRead);
                     notifyScreenUpdate();
