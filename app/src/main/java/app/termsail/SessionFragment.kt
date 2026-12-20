@@ -99,9 +99,11 @@ class SessionFragment : Fragment() {
             Log.i(TAG, "emulator set for session ${s.id}")
         })
         client.onTap = {
-            v.requestFocus()
+            val focused = v.requestFocus() || v.requestFocusFromTouch()
             val imm = requireContext().getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-            imm?.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            val shown = imm?.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) ?: false
+            Log.i(TAG, "tap: focus=$focused hasFocus=${v.hasFocus()} shown=$shown")
+            if (!shown) imm?.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
         }
         v.setTerminalViewClient(client)
         v.attachSession(s.termHost)

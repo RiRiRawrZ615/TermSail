@@ -257,6 +257,13 @@ public final class TerminalView extends View {
             }
         });
         mScroller = new Scroller(context);
+        // TermSail: restore the upstream Termux focusability setup lost in vendoring.
+        // Without these the view is never focusable, requestFocus() on tap fails, and
+        // InputMethodManager refuses to serve it ("Ignoring showSoftInput() ... is not
+        // served"), so the keyboard never appears and the terminal is non-interactive.
+        setFocusableInTouchMode(true);
+        setFocusable(true);
+        setClickable(true);
         AccessibilityManager am = (AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
         mAccessibilityEnabled = am.isEnabled();
     }

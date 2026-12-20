@@ -18,6 +18,7 @@ import com.termux.terminal.SshTermHost
 import com.termux.terminal.TerminalSessionClient
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.connection.channel.direct.PTYMode
+import net.schmizz.sshj.userauth.method.AuthNone
 import net.schmizz.sshj.connection.channel.direct.Session
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import java.net.ConnectException
@@ -148,6 +149,27 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
             return
         }
 
+        // No explicit key configured: follow the server instead of guessing. Try the
+        // "none" method, then every key we know about (this host's first, then other
+        // saved hosts'), and only prompt for a password when all of those are refused.
+        // A fresh tab on a publickey-only machine used to jump straight to the prompt.
+        if (host.auth != HostConfig.AUTH_PASSWORD) {
+            if (runCatching { c.auth(host.user, AuthNone()) }.isSuccess) {
+                Log.i(TAG, "session $id: auth method=none accepted")
+                return
+            }
+            for (path in candidateKeyPaths()) {
+                val pass = if (path == host.keyPath) host.keyPass else ""
+                val provider = runCatching {
+                    if (pass.isNotEmpty()) c.loadKeys(path, pass) else c.loadKeys(path)
+                }.getOrNull() ?: continue
+                if (runCatching { c.authPublickey(host.user, provider) }.isSuccess) {
+                    Log.i(TAG, "session $id: auth method=publickey via $path")
+                    return
+                }
+            }
+        }
+
         val saved = host.password
         if (host.auth == HostConfig.AUTH_NONE && saved == null) {
             // try an empty password first (works on PermitEmptyPasswords servers)
@@ -165,6 +187,14 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
             host.password = entered
             HostRepository.upsert(host)
         }
+    }
+
+    /** This host's key first, then keys configured on other saved hosts. */
+    private fun candidateKeyPaths(): List<String> {
+        val paths = LinkedHashSet<String>()
+        host.keyPath?.takeIf { it.isNotEmpty() }?.let { paths.add(it) }
+        for (h in HostRepository.all()) h.keyPath?.takeIf { it.isNotEmpty() }?.let { paths.add(it) }
+        return paths.toList()
     }
 
     private val verifier = object : HostKeyVerifier {
