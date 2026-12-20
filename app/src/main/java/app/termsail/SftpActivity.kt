@@ -355,7 +355,15 @@ class SftpActivity : AppCompatActivity() {
             holder.tv.setTextColor(
                 if (e.isDirectory) 0xFF73A2E5.toInt() else 0xFFC9D1E0.toInt()
             )
-            holder.tv.setOnClickListener { fileActions(e) }
+            // Tap a folder to enter it, tap a file for its menu; the menu
+            // (including rename/delete for folders) lives on long-press.
+            holder.tv.setOnClickListener {
+                if (e.isDirectory) {
+                    cwd = join(e.name)
+                    refreshList()
+                } else fileActions(e)
+            }
+            holder.tv.setOnLongClickListener { fileActions(e); true }
         }
 
         override fun getItemCount(): Int = entries.size
