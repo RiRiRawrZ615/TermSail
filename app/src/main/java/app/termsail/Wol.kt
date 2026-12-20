@@ -41,9 +41,10 @@ object Wol {
                 s.broadcast = true
                 for (a in addrs) {
                     runCatching { s.send(DatagramPacket(packet, packet.size, a, 9)); sent++ }
+                        .onFailure { Log.w("TermSail", "wol send to $a failed", it) }
                 }
             }
-        }
+        }.onFailure { Log.w("TermSail", "wol socket failed", it) }
         Log.i("TermSail", "wol sent=$sent targets=${addrs.size}")
         return if (sent > 0) "magic packet sent to ${addrs.size} broadcast address(es)" else "send failed"
     }

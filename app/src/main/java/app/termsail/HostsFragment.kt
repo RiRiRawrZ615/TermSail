@@ -113,10 +113,21 @@ class HostsFragment : Fragment() {
                     1 -> HostEditDialogFragment.show(parentFragmentManager, h.id)
                     3 -> {
                         val mac = h.mac
-                        val msg = if (mac.isEmpty()) {
-                            "No MAC saved for this host"
-                        } else Wol.sendWol(requireContext(), mac)
-                        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                        if (mac.isEmpty()) {
+                            Toast.makeText(requireContext(), "No MAC saved for this host", Toast.LENGTH_SHORT).show()
+                        } else {
+                            // UDP send off the main thread: StrictMode throws
+                            // NetworkOnMainThreadException on socket writes there,
+                            // which silently failed every magic packet on 0.7.0/0.7.1.
+                            val appCtx = requireContext().applicationContext
+                            val act = requireActivity()
+                            Thread {
+                                val msg = Wol.sendWol(appCtx, mac)
+                                act.runOnUiThread {
+                                    Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            }.start()
+                        }
                     }
                     2 -> MaterialAlertDialogBuilder(requireContext())
                         .setMessage("Delete ${h.name.ifEmpty { h.host }}?")
