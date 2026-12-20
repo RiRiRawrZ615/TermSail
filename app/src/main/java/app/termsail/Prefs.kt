@@ -8,6 +8,13 @@ object Prefs {
 
     fun init(ctx: Context) {
         sp = ctx.applicationContext.getSharedPreferences("termsail", Context.MODE_PRIVATE)
+        // One-time migration: a stray legacy "light" value painted light-scheme text
+        // (fg #232734, dark blue-gray) over the dark app chrome, which read as "busted
+        // colors". Dark is the shipped intent; Light stays selectable in Settings and now
+        // renders as a matched pair because the view paints its own background.
+        if (!sp.getBoolean("palette_migrated_v2", false) && sp.getString("palette", null) == "light") {
+            sp.edit().putString("palette", "dark").putBoolean("palette_migrated_v2", true).apply()
+        }
     }
 
     var sortAsc: Boolean

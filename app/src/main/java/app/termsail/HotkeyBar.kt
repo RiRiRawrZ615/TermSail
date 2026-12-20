@@ -53,6 +53,7 @@ object TermPalette {
         view.setTypeface(typefaceFor(Prefs.font, view.context))
         val em = view.mEmulator ?: return
         val scheme = ColorSchemes.forName(Prefs.palette)
+        view.setBackgroundColor(scheme.defaultBg)
         val colors = em.mColors.mCurrentColors
         for (i in 0 until 16) colors[i] = scheme.palette[i]
         colors[TextStyle.COLOR_INDEX_FOREGROUND] = scheme.defaultFg
