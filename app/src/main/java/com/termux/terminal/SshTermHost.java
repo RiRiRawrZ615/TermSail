@@ -142,7 +142,10 @@ public class SshTermHost extends TerminalOutput {
             mUtf8InputBuffer[bufferPosition++] = (byte) (0b10000000 | (codePoint & 0b111111));
         }
         Log.i("TermSailDiag", "writeCodePoint cp=" + codePoint + " utf8len=" + bufferPosition);
-        write(mUtf8InputBuffer, 0, bufferPosition);
+        // Copy out of the shared buffer: the SSH writer queue is asynchronous and must
+        // never hold a reference to a buffer the next keystroke overwrites.
+        byte[] utf8 = java.util.Arrays.copyOf(mUtf8InputBuffer, bufferPosition);
+        write(utf8, 0, utf8.length);
     }
 
     @Override
