@@ -319,6 +319,13 @@ class SftpActivity : AppCompatActivity() {
             }
         }.onFailure { err = it.message
             Log.w("TermSail", "sftp ls failed path=$cwd", it)
+            // An aborted or raced transmit can leave sshj's encoder corrupted, and
+            // then every later ls dies with ArrayIndexOutOfBounds until reconnect.
+            // Tear the connection down and rebuild it so browsing self-heals.
+            if (it is ArrayIndexOutOfBoundsException) {
+                runCatching { sftp?.close() }
+                connectAndList()
+            }
         }
         val e = err
         if (e != null) onUi { Toast.makeText(this, "SFTP: $e", Toast.LENGTH_LONG).show() }
