@@ -23,6 +23,7 @@
         <include layout="@layout/item_setting" android:id="@+id/rowBuffer"/>
         <include layout="@layout/item_setting" android:id="@+id/rowBell"/>
         <include layout="@layout/item_setting" android:id="@+id/rowKeychain"/>
+        <include layout="@layout/item_setting" android:id="@+id/rowAutofit"/>
 
         <TextView
             android:id="@+id/headerAbout"

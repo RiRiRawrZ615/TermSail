@@ -17,6 +17,10 @@ object Prefs {
         }
     }
 
+    var autofitCols: Int
+        get() = sp.getInt("autofit_cols", 0)
+        set(v) { sp.edit().putInt("autofit_cols", v).apply() }
+
     var sortAsc: Boolean
         get() = sp.getBoolean("sort_asc", true)
         set(v) { sp.edit().putBoolean("sort_asc", v).apply() }

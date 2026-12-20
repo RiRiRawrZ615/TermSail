@@ -33,6 +33,7 @@ class HostEditDialogFragment : DialogFragment() {
             b.etHost.setText(h.host)
             b.etPort.setText(h.port.toString())
             b.etUser.setText(h.user)
+            b.etMac.setText(h.mac)
             b.etAuth.setText(authLabel(h.auth), false)
             keyPath = h.keyPath
             keyPass = h.keyPass
@@ -165,7 +166,7 @@ class HostEditDialogFragment : DialogFragment() {
         com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.keychain)
             .setItems(entries.map {
-                if (it.kind == "key") "key  ${'$'}{it.name}" else "password  ${'$'}{it.user.orEmpty()}@${'$'}{it.name}"
+                if (it.kind == "key") "key  ${it.name}" else "password  ${it.user.orEmpty()}@${it.name}"
             }.toTypedArray()) { _, which ->
                 val e = entries[which]
                 if (e.kind == "key") {
@@ -242,6 +243,7 @@ class HostEditDialogFragment : DialogFragment() {
         }
 
         val keyPassValue = if (auth == HostConfig.AUTH_KEY) pass else ""
+        val macValue = b.etMac.text?.toString()?.trim().orEmpty()
         val existing = editing
         val h = if (existing != null) {
             existing.name = name.ifEmpty { hostAddr }
@@ -252,6 +254,7 @@ class HostEditDialogFragment : DialogFragment() {
             if (auth == HostConfig.AUTH_KEY) existing.password = existing.password else existing.password = pass.ifEmpty { null }
             existing.keyPath = if (auth == HostConfig.AUTH_KEY) key else null
             existing.keyPass = keyPassValue
+            existing.mac = macValue
             existing
         } else {
             HostConfig(
@@ -262,7 +265,8 @@ class HostEditDialogFragment : DialogFragment() {
                 auth = auth,
                 password = if (auth == HostConfig.AUTH_KEY) null else pass.ifEmpty { null },
                 keyPath = if (auth == HostConfig.AUTH_KEY) key else null,
-                keyPass = keyPassValue
+                keyPass = keyPassValue,
+                mac = macValue
             )
         }
         HostRepository.upsert(h)

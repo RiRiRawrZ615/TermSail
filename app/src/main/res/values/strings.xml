@@ -27,6 +27,10 @@
     <string name="copy_path">Copy path</string>
     <string name="delete_file">Delete file</string>
     <string name="copied_path">Path copied</string>
+    <string name="wake_wol">Wake (WoL)</string>
+    <string name="wol_mac">MAC address</string>
+    <string name="wol_mac_hint">AA:BB:CC:DD:EE:FF</string>
+    <string name="autofit_title">TUI auto-fit columns</string>
     <string name="host_name">Host name</string>
     <string name="address">Address</string>
     <string name="port">Port</string>

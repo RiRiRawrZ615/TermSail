@@ -6,6 +6,7 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -101,7 +102,8 @@ class HostsFragment : Fragment() {
         val items = arrayOf(
             getString(R.string.connect_now),
             getString(R.string.edit_host),
-            getString(R.string.delete)
+            getString(R.string.delete),
+            getString(R.string.wake_wol)
         )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(h.name.ifEmpty { h.host })
@@ -109,6 +111,13 @@ class HostsFragment : Fragment() {
                 when (which) {
                     0 -> (activity as? MainActivity)?.openHost(h)
                     1 -> HostEditDialogFragment.show(parentFragmentManager, h.id)
+                    3 -> {
+                        val mac = h.mac
+                        val msg = if (mac.isEmpty()) {
+                            "No MAC saved for this host"
+                        } else Wol.sendWol(requireContext(), mac)
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                    }
                     2 -> MaterialAlertDialogBuilder(requireContext())
                         .setMessage("Delete ${h.name.ifEmpty { h.host }}?")
                         .setPositiveButton(R.string.delete) { _, _ ->

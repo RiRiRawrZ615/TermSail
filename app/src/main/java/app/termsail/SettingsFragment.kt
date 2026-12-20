@@ -8,6 +8,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import androidx.fragment.app.Fragment
+import android.widget.Toast
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import app.termsail.databinding.DialogSliderBinding
@@ -67,6 +68,18 @@ class SettingsFragment : Fragment() {
         binding.rowBell.root.setOnClickListener { showBellDialog() }
         binding.rowKeychain.tvTitle.text = "Keychain"
         binding.rowKeychain.root.setOnClickListener { KeychainDialog.manage(this) }
+        binding.rowAutofit.tvTitle.text = "TUI auto-fit columns"
+        binding.rowAutofit.root.setOnClickListener {
+            val opts = arrayOf("Off", "80 columns", "132 columns")
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.autofit_title)
+                .setItems(opts) { _, which ->
+                    Prefs.autofitCols = intArrayOf(0, 80, 132)[which]
+                    Toast.makeText(requireContext(), "Applies when a session opens or rotates", Toast.LENGTH_SHORT).show()
+                    refreshSubs()
+                }
+                .show()
+        }
 
         binding.rowAbout.tvTitle.text = "TermSail ${BuildConfig.VERSION_NAME}"
         binding.rowAbout.tvSub.visibility = View.VISIBLE
@@ -91,7 +104,9 @@ class SettingsFragment : Fragment() {
         b.rowTermType.tvSub.visibility = View.VISIBLE
         b.rowTermType.tvSub.text = Prefs.termType + "  (new connections)"
         b.rowKeychain.tvSub.visibility = View.VISIBLE
-        b.rowKeychain.tvSub.text = "${'$'}{KeychainStore.keyCount()} keys, ${'$'}{KeychainStore.passwordCount()} passwords"
+        b.rowKeychain.tvSub.text = "${KeychainStore.keyCount()} keys, ${KeychainStore.passwordCount()} passwords"
+        b.rowAutofit.tvSub.visibility = View.VISIBLE
+        b.rowAutofit.tvSub.text = if (Prefs.autofitCols == 0) "Off" else "${Prefs.autofitCols} columns"
 
         b.rowHotkeys.tvSub.visibility = View.VISIBLE
         b.rowHotkeys.tvSub.text = "Use Ctrl  ·  ${if (Prefs.hotkeysEnabled) "On" else "Off"}"

@@ -99,6 +99,34 @@ class SessionFragment : Fragment() {
             imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
     }
 
+    /** Shrink the cell size just enough to reach Prefs.autofitCols columns on this
+     *  screen, so TUI apps that demand 80/132 columns do not force manual 8px fonts. */
+    private fun autoFitColumns(v: TerminalView) {
+        val target = Prefs.autofitCols
+        if (target <= 0 || v.width <= 0) return
+        val dm = resources.displayMetrics
+        val minPx = (6f * dm.density * resources.configuration.fontScale).coerceAtLeast(6f)
+        // TerminalView extends View, so no textSize/typeface getters: derive the current
+        // pixel size the same way TermPalette does, from the stored sp preference.
+        val startPx = (Prefs.fontSize.coerceIn(6, 40) * dm.density *
+                resources.configuration.fontScale).toInt().coerceAtLeast(8).toFloat()
+        val paint = android.text.TextPaint()
+        paint.typeface = TermPalette.typefaceFor(Prefs.font, requireContext())
+        var px = startPx
+        var cols = colsFor(v, px, paint)
+        while (cols < target && px > minPx) {
+            px -= 1f
+            cols = colsFor(v, px, paint)
+        }
+        if (cols >= target && px != startPx) v.setTextSize(px.toInt())
+    }
+
+    private fun colsFor(v: TerminalView, px: Float, paint: android.text.TextPaint): Int {
+        paint.textSize = px
+        val cell = paint.measureText("X").coerceAtLeast(1f)
+        return kotlin.math.floor(v.width / cell).toInt()
+    }
+
     private fun addSnippetChip(strip: android.widget.LinearLayout, s: SshSession) {
         val density = strip.context.resources.displayMetrics.density
         val chip = android.widget.TextView(strip.context)
@@ -143,6 +171,7 @@ class SessionFragment : Fragment() {
         TermPalette.apply(v)
         // TermSail: keyboard comes up with the terminal, not on a blind tap.
         v.post { showKeyboardFor(v) }
+        v.post { autoFitColumns(v) }
         return v
     }
 
