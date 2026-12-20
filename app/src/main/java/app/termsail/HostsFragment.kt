@@ -103,7 +103,8 @@ class HostsFragment : Fragment() {
             getString(R.string.connect_now),
             getString(R.string.edit_host),
             getString(R.string.delete),
-            getString(R.string.wake_wol)
+            getString(R.string.wake_wol),
+            "Browse files (SFTP)"
         )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(h.name.ifEmpty { h.host })
@@ -129,6 +130,10 @@ class HostsFragment : Fragment() {
                             }.start()
                         }
                     }
+                    4 -> startActivity(
+                        android.content.Intent(requireContext(), SftpActivity::class.java)
+                            .putExtra("host_id", h.id)
+                    )
                     2 -> MaterialAlertDialogBuilder(requireContext())
                         .setMessage("Delete ${h.name.ifEmpty { h.host }}?")
                         .setPositiveButton(R.string.delete) { _, _ ->

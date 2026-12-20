@@ -18,7 +18,7 @@ object Prefs {
     }
 
     var autofitCols: Int
-        get() = sp.getInt("autofit_cols", 0)
+        get() = sp.getInt("autofit_cols", 80)
         set(v) { sp.edit().putInt("autofit_cols", v).apply() }
 
     var lastTab: Int

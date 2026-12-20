@@ -26,6 +26,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SftpActivity"
+            android:exported="false" />
+
         <service
             android:name=".TermSailService"
             android:exported="false"
