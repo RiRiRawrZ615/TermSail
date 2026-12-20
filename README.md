@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/termsail_icon_512.png" alt="TermSail icon" width="120">
+</p>
+
 # TermSail
 
 A free, open-source SSH client for Android, built as a lightweight alternative to Termius.
@@ -8,15 +12,39 @@ Built for people who got tired of heavy SSH apps eating battery: no WebView, no 
 no background service, no keepalive pings while the screen is off. Native views, one reader
 thread per connection, and rendering only when data actually arrives.
 
-## Screens
+## Screenshots
 
-- **Vaults** - host list with search and sort, blue host tiles, "Active" state and session
-  count badges, FAB to add a host, long-press for Connect / Edit / Delete.
+<table>
+  <tr>
+    <td align="center"><a href="assets/screenshot-vaults.jpg"><img src="assets/screenshot-vaults.jpg" height="360"></a><br><b>Hosts vault</b><br>search, sort, session badges</td>
+    <td align="center"><a href="assets/screenshot-connections.jpg"><img src="assets/screenshot-connections.jpg" height="360"></a><br><b>Quick connect</b><br>recent connections, SFTP entry</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="assets/screenshot-terminal.jpg"><img src="assets/screenshot-terminal.jpg" height="360"></a><br><b>Live session</b><br>real terminal + hotkey chip row</td>
+    <td align="center"><a href="assets/screenshot-sftp.jpg"><img src="assets/screenshot-sftp.jpg" height="360"></a><br><b>SFTP browser</b><br>navigate, upload, download</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="assets/screenshot-settings.jpg"><img src="assets/screenshot-settings.jpg" height="360"></a><br><b>Settings</b><br>fonts, keychain, backup &amp; restore, autofit</td>
+    <td align="center"><a href="assets/screenshot-about-license.jpg"><img src="assets/screenshot-about-license.jpg" height="360"></a><br><b>License</b><br>MIT, no accounts, no telemetry</td>
+  </tr>
+</table>
+
+## Features
+
+- **Vaults** - host list with search/sort, "Active" state and session count badges,
+  long-press for Connect / Edit / Delete, FAB to add a host.
 - **Connections** - top session tabs with titles (follows OSC window-title reports, like a
   real terminal would), quick-connect bar accepting `ssh user@host -p 2222`, embedded
   terminals, extra-keys hotkey row.
+- **SFTP browser** - list, navigate, mkdir, rename, delete, upload via system picker,
+  download to the Downloads folder.
+- **Snippets** - store, insert and manage reusable command blocks.
+- **Keychain** - SSH key and password store with a per-host picker (JSON in the app-private
+  dir; the platform encrypts app-private storage at rest).
+- **Backup & restore** - export or restore your whole setup as a SAF zip.
+- **Wake-on-LAN** - wake action with MAC auto-discovery on connect.
 - **Settings** - Font & colours (typeface / size / palette), terminal type, hotkey enable +
-  reorder, back buffer size, bell (vibration / sound).
+  reorder, back buffer size, bell (vibration / sound), TUI auto-fit columns.
 
 ## Terminal emulator (written from scratch)
 
@@ -46,11 +74,10 @@ repaints are event-driven.
 
 - Sessions end when you swipe the app away (no foreground service - this is also why it
   sips battery; Termius-style "keep running forever" costs exactly that).
-- Host passwords are stored unencrypted in app-private storage (no account passphrase
-  system in v1). Hosts file: app-private `filesDir/hosts.json`.
-- No SFTP, no port forwarding, no jump hosts / proxy yet.
+- No account system: no master passphrase for the keychain, no multi-vault or team
+  sharing (deliberate: no account, no cloud).
+- No port forwarding, no jump hosts / proxy yet.
 - No mouse-reporting passthrough (apps requesting mouse mode just won't get clicks).
-- One vault ("Personal") - no multi-vault or team sharing (deliberate: no account).
 
 ## Building
 
