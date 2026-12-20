@@ -178,8 +178,14 @@ class SftpActivity : AppCompatActivity() {
     private fun goUp() {
         if (cwd == "~" || cwd == "/") return
         val cut = cwd.lastIndexOf('/')
-        cwd = if (cut <= 0) "/" else cwd.substring(0, cut)
-        refreshList()
+        val next = if (cut <= 0) "/" else cwd.substring(0, cut)
+        // sshj's transport is not thread-safe: every call, including this one,
+        // belongs on the background thread (main-thread ls raced and corrupted
+        // internal buffers: negative-index array copy toast).
+        background {
+            cwd = next
+            refreshList()
+        }
     }
 
     private fun promptMkdir() {
@@ -232,7 +238,7 @@ class SftpActivity : AppCompatActivity() {
             .setTitle(name)
             .setItems(items) { _, which ->
                 when {
-                    items[which] == "Open" -> { cwd = join(name); refreshList() }
+                    items[which] == "Open" -> background { cwd = join(name); refreshList() }
                     items[which] == "Download" -> background {
                         var err: String? = null
                         runCatching {
