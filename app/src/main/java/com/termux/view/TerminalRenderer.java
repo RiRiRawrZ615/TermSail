@@ -36,6 +36,7 @@ public final class TerminalRenderer {
     final int mFontLineSpacingAndAscent;
 
     private final float[] asciiMeasures = new float[127];
+    private static int sColorDbg = 0;
 
     public TerminalRenderer(int textSize, Typeface typeface) {
         mTextSize = textSize;
@@ -190,6 +191,12 @@ public final class TerminalRenderer {
         final boolean italic = (effect & TextStyle.CHARACTER_ATTRIBUTE_ITALIC) != 0;
         final boolean strikeThrough = (effect & TextStyle.CHARACTER_ATTRIBUTE_STRIKETHROUGH) != 0;
         final boolean dim = (effect & TextStyle.CHARACTER_ATTRIBUTE_DIM) != 0;
+        if (foreColor == TextStyle.COLOR_INDEX_FOREGROUND && sColorDbg < 20) {
+            sColorDbg++;
+            android.util.Log.i("TermSailDiag", "draw default-text style=" + Long.toHexString(textStyle)
+                + " fore=" + foreColor + " back=" + backColor + " effect=" + effect
+                + " pal256=" + Integer.toHexString(palette[TextStyle.COLOR_INDEX_FOREGROUND]));
+        }
 
         if ((foreColor & 0xff000000) != 0xff000000) {
             // Let bold have bright colors if applicable (one of the first 8):

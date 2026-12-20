@@ -26,6 +26,7 @@ public final class TerminalColors {
 
     /** Reset all indexed colors with the default color from the color theme. */
     public void reset() {
+        android.util.Log.w("TermSailDiag", "colors reset() caller:", new Throwable("reset-stack"));
         System.arraycopy(COLOR_SCHEME.mDefaultColors, 0, mCurrentColors, 0, TextStyle.NUM_INDEXED_COLORS);
     }
 

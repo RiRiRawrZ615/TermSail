@@ -57,6 +57,16 @@ object TermPalette {
         colors[TextStyle.COLOR_INDEX_FOREGROUND] = scheme.defaultFg
         colors[TextStyle.COLOR_INDEX_BACKGROUND] = scheme.defaultBg
         colors[TextStyle.COLOR_INDEX_CURSOR] = scheme.defaultFg
+        // TermSail: also overwrite the static theme defaults, so any TerminalColors.reset()
+        // (emulator reset, OSC 104/110-112 from the shell) restores the TermSail palette
+        // instead of the vendored xterm-theme defaults.
+        val theme = com.termux.terminal.TerminalColors.COLOR_SCHEME.mDefaultColors
+        System.arraycopy(scheme.palette, 0, theme, 0, 256)
+        theme[TextStyle.COLOR_INDEX_FOREGROUND] = scheme.defaultFg
+        theme[TextStyle.COLOR_INDEX_BACKGROUND] = scheme.defaultBg
+        theme[TextStyle.COLOR_INDEX_CURSOR] = scheme.defaultFg
+        android.util.Log.i("TermSailDiag", "palette applied fg=" + Integer.toHexString(scheme.defaultFg)
+            + " pal256=" + Integer.toHexString(colors[TextStyle.COLOR_INDEX_FOREGROUND]))
         view.onScreenUpdated()
     }
 }
