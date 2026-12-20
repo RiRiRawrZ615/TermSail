@@ -7,6 +7,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import com.termux.terminal.SshTermHost
 import com.termux.terminal.TerminalEmulator
+import com.termux.terminal.TerminalColors
 import com.termux.terminal.TextStyle
 import com.termux.view.TerminalView
 
@@ -60,7 +61,7 @@ object TermPalette {
         // TermSail: also overwrite the static theme defaults, so any TerminalColors.reset()
         // (emulator reset, OSC 104/110-112 from the shell) restores the TermSail palette
         // instead of the vendored xterm-theme defaults.
-        val theme = com.termux.terminal.TerminalColors.COLOR_SCHEME.mDefaultColors
+        val theme = TerminalColors.COLOR_SCHEME.mDefaultColors
         System.arraycopy(scheme.palette, 0, theme, 0, 256)
         theme[TextStyle.COLOR_INDEX_FOREGROUND] = scheme.defaultFg
         theme[TextStyle.COLOR_INDEX_BACKGROUND] = scheme.defaultBg
