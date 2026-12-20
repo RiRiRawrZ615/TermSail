@@ -350,11 +350,18 @@ public final class TerminalView extends View {
         return new BaseInputConnection(this, true) {
 
             @Override
+            public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                // TermSail: terminal input is commit-based. Never accumulate a composing
+                // buffer: BaseInputConnection re-sends it from finishComposingText() on
+                // focus loss (tab switch), which pasted the session's typed text again
+                // (device proof 2026-12-20 01:49:26: 10-char burst, no commitText in front).
+                return true;
+            }
+
+            @Override
             public boolean finishComposingText() {
                 if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) mClient.logInfo(LOG_TAG, "IME: finishComposingText()");
                 super.finishComposingText();
-
-                sendTextToTerminal(getEditable());
                 getEditable().clear();
                 return true;
             }

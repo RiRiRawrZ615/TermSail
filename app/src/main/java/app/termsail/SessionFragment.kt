@@ -93,6 +93,13 @@ class SessionFragment : Fragment() {
     }
 
     private fun newTerminalView(s: SshSession): TerminalView {
+    private fun showKeyboardFor(v: TerminalView) {
+        val imm = requireContext().getSystemService(android.view.inputmethod.InputMethodManager::class.java) ?: return
+        v.requestFocus()
+        if (!imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT))
+            imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
+    }
+
         val v = TerminalView(requireContext(), null)
         v.setIsTerminalViewKeyLoggingEnabled(true)
         val client = TermSailViewClient({
@@ -110,6 +117,8 @@ class SessionFragment : Fragment() {
         v.attachSession(s.termHost)
         s.attachView(v)
         TermPalette.apply(v)
+        // TermSail: keyboard comes up with the terminal, not on a blind tap.
+        v.post { showKeyboardFor(v) }
         return v
     }
 
