@@ -92,13 +92,14 @@ class SessionFragment : Fragment() {
         b.hotkeysScroll.visibility = if (Prefs.hotkeysEnabled) View.VISIBLE else View.GONE
     }
 
-    private fun newTerminalView(s: SshSession): TerminalView {
     private fun showKeyboardFor(v: TerminalView) {
         val imm = requireContext().getSystemService(android.view.inputmethod.InputMethodManager::class.java) ?: return
         v.requestFocus()
         if (!imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT))
             imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
     }
+
+    private fun newTerminalView(s: SshSession): TerminalView {
 
         val v = TerminalView(requireContext(), null)
         v.setIsTerminalViewKeyLoggingEnabled(true)
