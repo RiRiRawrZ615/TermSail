@@ -14,6 +14,7 @@ Status legend: DONE = verified on device or in code; PARTIAL = exists, incomplet
 | Search hosts | PARTIAL (search affordance exists; verify wiring) |
 | Sort (A-Z) | PARTIAL (sortAsc pref exists; verify UI toggle wired) |
 | Per-host custom icon / color | MISSING |
+| Wake-on-LAN per host | DONE (MAC auto-discovered on connect via ARP table then remote probe; manual field as override; long-press menu sends magic packet) |
 | Host notes / metadata | MISSING |
 | Quick-connect bar on Connections tab | PARTIAL (parse exists in HostConfig.parseQuick; no Connections-tab UI yet) |
 | Ways to connect: SSH / Mosh / Telnet / serial / Local(adb) / LAN discovery | PARTIAL (SSH only) |

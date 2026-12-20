@@ -137,6 +137,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         SessionManager.notifyChanged()
         readerThread = Thread({ readerLoop(sh) }, "ssh-io-$id").also { it.start() }
         writerThread = Thread({ writerLoop() }, "ssh-writer-$id").also { it.start() }
+        discoverMac()
     }
 
     private fun authenticate(c: SSHClient) {
@@ -403,6 +404,35 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
     override fun logStackTrace(tag: String, e: Exception) { Log.w(tag, tag, e) }
 
     // ------------------------------------------------------------------ teardown
+
+    /** Save the remote host's MAC on connect so Wake-on-LAN never needs manual entry. */
+    private fun discoverMac() {
+        Thread {
+            var mac: String? = null
+            val ipStr = runCatching { java.net.InetAddress.getByName(host.host).hostAddress }.getOrNull()
+            if (ipStr != null) mac = MacDiscover.localArpMac(ipStr)
+            if (mac == null) {
+                mac = runCatching {
+                    val ses = client?.startSession() ?: return@runCatching null
+                    try {
+                        val cmd = ses.exec(MacDiscover.remoteCommand(ipStr ?: host.host))
+                        val out = cmd.getInputStream().bufferedReader().readText()
+                        MacDiscover.parseMac(out)
+                    } finally {
+                        runCatching { ses.close() }
+                    }
+                }.getOrNull()
+            }
+            Log.i(TAG, "mac discover -> " + (mac ?: "none"))
+            if (mac != null) {
+                val existing = HostRepository.byId(host.id)
+                if (existing != null && existing.mac != mac) {
+                    existing.mac = mac
+                    HostRepository.upsert(existing)
+                }
+            }
+        }.start()
+    }
 
     fun closeQuietly() {
         if (state == State.CLOSED) return
