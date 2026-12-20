@@ -663,6 +663,16 @@ public final class TerminalView extends View {
             if (isSelectingText()) {
                 stopTextSelectionMode();
                 return true;
+            } else if (isImeShowing()) {
+                // TermSail: back dismisses the soft keyboard first so the whole screen
+                // comes back; the ESC mapping below only applies once it is gone.
+                // (onKeyPreIme runs before the IME, so consuming BACK here without
+                // this check pinned the keyboard open forever.)
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) getContext()
+                                .getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(getWindowToken(), 0);
+                return true;
             } else if (mClient.shouldBackButtonBeMappedToEscape()) {
                 // Intercept back button to treat it as escape:
                 switch (event.getAction()) {
@@ -679,6 +689,14 @@ public final class TerminalView extends View {
             return onKeyDown(keyCode, event);
         }
         return super.onKeyPreIme(keyCode, event);
+    }
+
+    private boolean isImeShowing() {
+        android.view.View root = getRootView();
+        if (root == null) return false;
+        androidx.core.view.WindowInsetsCompat insets =
+                androidx.core.view.ViewCompat.getRootWindowInsets(root);
+        return insets != null && insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
     }
 
     /**
