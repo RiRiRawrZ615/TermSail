@@ -21,6 +21,10 @@ object Prefs {
         get() = sp.getInt("autofit_cols", 0)
         set(v) { sp.edit().putInt("autofit_cols", v).apply() }
 
+    var lastTab: Int
+        get() = sp.getInt("last_tab", 0)
+        set(v) { sp.edit().putInt("last_tab", v).apply() }
+
     var sortAsc: Boolean
         get() = sp.getBoolean("sort_asc", true)
         set(v) { sp.edit().putBoolean("sort_asc", v).apply() }

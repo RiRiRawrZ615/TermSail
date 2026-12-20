@@ -69,6 +69,8 @@ class SettingsFragment : Fragment() {
         binding.rowKeychain.tvTitle.text = "Keychain"
         binding.rowKeychain.root.setOnClickListener { KeychainDialog.manage(this) }
         binding.rowAutofit.tvTitle.text = "TUI auto-fit columns"
+        binding.rowHotkeyOrder.tvTitle.text = "Reorder hotkey chips"
+        binding.rowHotkeyOrder.root.setOnClickListener { showHotkeyOrderDialog() }
         binding.rowAutofit.root.setOnClickListener {
             val opts = arrayOf("Off", "80 columns", "132 columns")
             MaterialAlertDialogBuilder(requireContext())
@@ -107,6 +109,8 @@ class SettingsFragment : Fragment() {
         b.rowKeychain.tvSub.text = "${KeychainStore.keyCount()} keys, ${KeychainStore.passwordCount()} passwords"
         b.rowAutofit.tvSub.visibility = View.VISIBLE
         b.rowAutofit.tvSub.text = if (Prefs.autofitCols == 0) "Off" else "${Prefs.autofitCols} columns"
+        b.rowHotkeyOrder.tvSub.visibility = View.VISIBLE
+        b.rowHotkeyOrder.tvSub.text = Prefs.hotkeysOrder.replace(",", " ")
 
         b.rowHotkeys.tvSub.visibility = View.VISIBLE
         b.rowHotkeys.tvSub.text = "Use Ctrl  ·  ${if (Prefs.hotkeysEnabled) "On" else "Off"}"
@@ -176,6 +180,63 @@ class SettingsFragment : Fragment() {
                 d.dismiss()
             }
             .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showHotkeyOrderDialog() {
+        val tokens = Prefs.hotkeysOrder.split(',').map { it.trim() }
+            .filter { it.isNotEmpty() }.toMutableList()
+        val ctx = requireContext()
+        val box = android.widget.LinearLayout(ctx)
+        box.orientation = android.widget.LinearLayout.VERTICAL
+        val pad = (8 * resources.displayMetrics.density).toInt()
+        box.setPadding(pad, pad, pad, pad)
+
+        fun save() {
+            Prefs.hotkeysOrder = tokens.joinToString(",")
+            SessionManager.notifyChanged()
+            (activity as? MainActivity)?.applyHotkeysInConnections()
+            refreshSubs()
+        }
+
+        fun render() {
+            box.removeAllViews()
+            for ((i, t) in tokens.withIndex()) {
+                val row = android.widget.LinearLayout(ctx)
+                row.orientation = android.widget.LinearLayout.HORIZONTAL
+                row.gravity = android.view.Gravity.CENTER_VERTICAL
+                val label = android.widget.TextView(ctx)
+                label.text = t
+                label.textSize = 15f
+                label.layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+                val up = android.widget.Button(ctx)
+                up.text = "↑"
+                up.isEnabled = i > 0
+                up.setOnClickListener {
+                    java.util.Collections.swap(tokens, i, i - 1)
+                    save(); render()
+                }
+                val down = android.widget.Button(ctx)
+                down.text = "↓"
+                down.isEnabled = i < tokens.size - 1
+                down.setOnClickListener {
+                    java.util.Collections.swap(tokens, i, i + 1)
+                    save(); render()
+                }
+                row.addView(label)
+                row.addView(up)
+                row.addView(down)
+                box.addView(row)
+            }
+        }
+
+        render()
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("Reorder hotkey chips")
+            .setView(box)
+            .setPositiveButton(R.string.close, null)
             .show()
     }
 

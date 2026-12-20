@@ -192,7 +192,7 @@ class HostsFragment : Fragment() {
                 b.tvBadge.visibility = View.VISIBLE
                 b.tvBadge.text = "$active \u25BE"
             } else {
-                b.tvSub.text = "ssh, ${h.user}"
+                b.tvSub.text = "ssh, ${h.user} · ${h.connectCount} connects"
                 b.tvSub.setTextColor(0xFF929AB0.toInt())
                 b.tvBadge.visibility = View.GONE
             }

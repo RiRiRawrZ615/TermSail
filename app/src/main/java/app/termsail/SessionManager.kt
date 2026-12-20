@@ -31,6 +31,10 @@ object SessionManager {
 
     fun openHost(h: HostConfig): SshSession {
         Prefs.addRecent(h)
+        if (HostRepository.byId(h.id) != null) {
+            h.connectCount++
+            HostRepository.upsert(h)
+        }
         val s = SshSession(idCounter++, h)
         synchronized(sessions) { sessions.add(s) }
         s.start()

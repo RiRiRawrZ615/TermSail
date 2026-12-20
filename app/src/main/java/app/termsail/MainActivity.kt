@@ -84,12 +84,22 @@ class MainActivity : AppCompatActivity(), Prompter {
             .commit()
 
         binding.bottomNav.setOnItemSelectedListener { item ->
+            Prefs.lastTab = when (item.itemId) {
+                R.id.nav_connections -> 1
+                R.id.nav_settings -> 2
+                else -> 0
+            }
             when (item.itemId) {
                 R.id.nav_vaults -> show(hostsFragment)
                 R.id.nav_connections -> show(connectionsFragment)
                 R.id.nav_settings -> show(settingsFragment)
             }
             true
+        }
+        // Open on the tab the user last left; hosts (vaults) is the cold-start default.
+        when (Prefs.lastTab) {
+            1 -> selectConnectionsTab()
+            2 -> binding.bottomNav.selectedItemId = R.id.nav_settings
         }
     }
 
