@@ -52,6 +52,9 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
     private var out: java.io.OutputStream? = null
     private val outLock = Any()
     private var readerThread: Thread? = null
+    private var writerThread: Thread? = null
+    private val writeQueue = java.util.concurrent.ArrayBlockingQueue<ByteArray>(256)
+    private val controlQueue = java.util.concurrent.ArrayBlockingQueue<Runnable>(32)
     private var termCols = 0
     private var termRows = 0
     @Volatile
@@ -133,6 +136,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         Log.i(TAG, "session $id: CONNECTED, shell started ($cols x $rows)")
         SessionManager.notifyChanged()
         readerThread = Thread({ readerLoop(sh) }, "ssh-io-$id").also { it.start() }
+        writerThread = Thread({ writerLoop() }, "ssh-writer-$id").also { it.start() }
     }
 
     private fun authenticate(c: SSHClient) {
@@ -272,19 +276,36 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         }
     }
 
+    /**
+     * Enqueue host-bound bytes. The writer thread owns the socket: Android delivers
+     * IME callbacks on the main thread and StrictMode throws NetworkOnMainThread
+     * Exception on any socket write there, which also corrupted sshj's channel
+     * buffer (proven on device 2026-12-20 01:17: NetworkOnMainThreadException
+     * then ArrayIndexOutOfBoundsException on every keystroke).
+     */
     fun write(bytes: ByteArray) {
-        val o = out
-        if (o == null) {
-            Log.w(DIAG_TAG, "write DROPPED: out stream null, state=$state")
-            return
-        }
-        synchronized(outLock) {
-            try {
-                o.write(bytes); o.flush()
-                Log.i(DIAG_TAG, "write -> socket ${bytes.size} bytes")
-            } catch (e: Exception) {
-                Log.e(DIAG_TAG, "write FAILED: " + e.javaClass.simpleName + ": " + e.message, e)
+        if (!writeQueue.offer(bytes)) Log.w(DIAG_TAG, "write queue FULL, dropped ${bytes.size} bytes")
+    }
+
+    private fun writerLoop() {
+        try {
+            while (!closedByUser) {
+                val b = writeQueue.poll(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+                if (b != null) {
+                    val o = out ?: return
+                    o.write(b); o.flush()
+                    Log.i(DIAG_TAG, "writer -> socket ${b.size} bytes")
+                }
+                while (true) {
+                    val ctl = controlQueue.poll() ?: break
+                    try { ctl.run() } catch (e: Exception) {
+                        Log.w(DIAG_TAG, "control failed: " + e.javaClass.simpleName)
+                    }
+                }
             }
+        } catch (_: InterruptedException) {
+        } catch (e: Exception) {
+            if (!closedByUser) Log.e(DIAG_TAG, "writer died: " + e.javaClass.simpleName + ": " + e.message, e)
         }
     }
 
@@ -301,7 +322,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         termCols = columns
         termRows = rows
         if (state == State.CONNECTED) {
-            runCatching { shell?.changeWindowDimensions(columns, rows, 0, 0) }
+            controlQueue.offer(Runnable { runCatching { shell?.changeWindowDimensions(columns, rows, 0, 0) } })
         }
         // Flush an error held from before the emulator existed.
         val pending = pendingError
@@ -387,6 +408,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         if (state == State.CLOSED) return
         closedByUser = true
         state = State.CLOSED
+        writerThread?.interrupt()
         runCatching { shell?.close() }
         runCatching { sshSession?.close() }
         runCatching { client?.disconnect() }
