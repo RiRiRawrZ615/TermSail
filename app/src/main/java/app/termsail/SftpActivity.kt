@@ -101,6 +101,12 @@ class SftpActivity : AppCompatActivity() {
             // SSHClient itself is the SessionFactory SFTPClient wants; no separate
             // session needed for the file subsystem.
             sftp = SFTPClient(c)
+            // The SFTP server's cwd at session start is the user's home. "~" is a
+            // shell convention the protocol does not expand, which made the first
+            // listing ask for a literal directory named "~" ("no such file").
+            cwd = runCatching { sftp?.canonicalize(".") }.getOrNull()
+                ?: runCatching { sftp?.canonicalize("~") }.getOrNull() ?: "~"
+            Log.i("TermSail", "sftp cwd=" + cwd)
             refreshList()
         }.onFailure { err = it.message ?: it.javaClass.simpleName }
         val e = err
