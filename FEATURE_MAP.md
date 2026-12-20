@@ -21,7 +21,7 @@ Status legend: DONE = verified on device or in code; PARTIAL = exists, incomplet
 ## 2. Credentials & security
 | Termius feature | TermSail status |
 |---|---|
-| Keychain (encrypted vault: keys, passwords, certs) | MISSING (passwords per-host in prefs; keys by file path) |
+| Keychain (encrypted vault: keys, passwords, certs) | DONE v1 (KeychainStore: live index of filesDir/keys + password entries + Settings manager + host-dialog picker; at-rest via app-private dir + platform FBE, no account) |
 | Hosts reference keychain entries | MISSING |
 | Known hosts manager (view/delete fingerprints) | PARTIAL (TOFU prompt + stored fingerprints; no UI) |
 | Host key verification on connect | DONE (TOFU dialog, SHA256 fingerprints) |

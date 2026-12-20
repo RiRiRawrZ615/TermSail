@@ -65,6 +65,8 @@ class SettingsFragment : Fragment() {
 
         binding.rowBell.tvTitle.text = "Bell settings"
         binding.rowBell.root.setOnClickListener { showBellDialog() }
+        binding.rowKeychain.tvTitle.text = "Keychain"
+        binding.rowKeychain.root.setOnClickListener { KeychainDialog.manage(this) }
 
         binding.rowAbout.tvTitle.text = "TermSail ${BuildConfig.VERSION_NAME}"
         binding.rowAbout.tvSub.visibility = View.VISIBLE
@@ -88,6 +90,8 @@ class SettingsFragment : Fragment() {
 
         b.rowTermType.tvSub.visibility = View.VISIBLE
         b.rowTermType.tvSub.text = Prefs.termType + "  (new connections)"
+        b.rowKeychain.tvSub.visibility = View.VISIBLE
+        b.rowKeychain.tvSub.text = "${'$'}{KeychainStore.keyCount()} keys, ${'$'}{KeychainStore.passwordCount()} passwords"
 
         b.rowHotkeys.tvSub.visibility = View.VISIBLE
         b.rowHotkeys.tvSub.text = "Use Ctrl  ·  ${if (Prefs.hotkeysEnabled) "On" else "Off"}"

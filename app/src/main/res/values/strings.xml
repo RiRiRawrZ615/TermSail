@@ -22,6 +22,11 @@
     <string name="add_snippet">Add snippet</string>
     <string name="edit_snippet">Edit snippet</string>
     <string name="no_snippets_yet">No snippets yet. Create some from here.</string>
+    <string name="keychain">Keychain</string>
+    <string name="add_password">Add password</string>
+    <string name="copy_path">Copy path</string>
+    <string name="delete_file">Delete file</string>
+    <string name="copied_path">Path copied</string>
     <string name="host_name">Host name</string>
     <string name="address">Address</string>
     <string name="port">Port</string>

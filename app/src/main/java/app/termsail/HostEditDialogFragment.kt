@@ -49,6 +49,7 @@ class HostEditDialogFragment : DialogFragment() {
         applyAuthUi()
 
         b.btnImportKey.setOnClickListener { pickKey.launch(arrayOf("*/*")) }
+        b.btnKeychain.setOnClickListener { pickFromKeychain() }
         b.btnSave.setOnClickListener { save() }
         b.btnCancel.setOnClickListener { dismiss() }
 
@@ -152,6 +153,34 @@ class HostEditDialogFragment : DialogFragment() {
                 }
             }
         }.start()
+    }
+
+    private fun pickFromKeychain() {
+        val b = binding ?: return
+        val entries = KeychainStore.all()
+        if (entries.isEmpty()) {
+            Toast.makeText(requireContext(), "Keychain empty", Toast.LENGTH_SHORT).show()
+            return
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.keychain)
+            .setItems(entries.map {
+                if (it.kind == "key") "key  ${'$'}{it.name}" else "password  ${'$'}{it.user.orEmpty()}@${'$'}{it.name}"
+            }.toTypedArray()) { _, which ->
+                val e = entries[which]
+                if (e.kind == "key") {
+                    keyPath = e.path
+                    b.etKey.setText(e.path.orEmpty())
+                    b.etAuth.setText("Key", false)
+                    applyAuthUi()
+                } else {
+                    b.etUser.setText(e.user.orEmpty())
+                    b.etPassword.setText(e.pass.orEmpty())
+                    b.etAuth.setText("Password", false)
+                    applyAuthUi()
+                }
+            }
+            .show()
     }
 
     private fun writeKey(ctx: android.content.Context, uri: Uri, data: ByteArray): java.io.File {

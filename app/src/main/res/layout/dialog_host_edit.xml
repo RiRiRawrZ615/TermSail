@@ -143,6 +143,14 @@
                 android:layout_marginStart="8dp"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:text="@string/import_key" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnKeychain"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:text="@string/keychain" />
         </LinearLayout>
 
         <com.google.android.material.textfield.TextInputLayout
