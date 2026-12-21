@@ -26,6 +26,8 @@ public class SshTermHost extends TerminalOutput {
     public interface Remote {
         void writeRemote(byte[] data, int offset, int count);
         void resizeRemote(int columns, int rows);
+        /** TermSail: TUI alt-screen takeover/restore; implemented by SshSession. */
+        void onAltScreenChange(boolean active);
     }
 
     public TerminalEmulator mEmulator;
@@ -40,6 +42,7 @@ public class SshTermHost extends TerminalOutput {
     private final MainThreadHandler mMainThreadHandler = new MainThreadHandler();
     private final byte[] mUtf8InputBuffer = new byte[5];
     private int mExitStatus = -2; // -2 = still running
+    private boolean mLastAltScreen = false;
 
     public SshTermHost(Remote remote, TerminalSessionClient client, int transcriptRows) {
         mRemote = remote;
@@ -195,6 +198,18 @@ public class SshTermHost extends TerminalOutput {
                 if (bytesRead > 0) {
                     mEmulator.append(mReceiveBuffer, bytesRead);
                     notifyScreenUpdate();
+                    // TermSail: detect TUI alt-screen transitions. btop/htop/vim/less
+                    // take the alternate screen over on start and hand it back on exit;
+                    // the session view shrinks the font to the target columns while a TUI
+                    // is active and restores the comfortable font on exit (dynamic
+                    // auto-fit, RiRi 2026-12-21: resize only "when something like btop
+                    // is opened"). First observation fires if a TUI is already running
+                    // when a view attaches (e.g. fragment re-created mid-session).
+                    boolean alt = mEmulator.isAlternateBufferActive();
+                    if (alt != mLastAltScreen) {
+                        mLastAltScreen = alt;
+                        mRemote.onAltScreenChange(alt);
+                    }
                 }
             }
         }

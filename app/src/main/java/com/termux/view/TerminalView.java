@@ -536,6 +536,13 @@ public final class TerminalView extends View {
     }
 
     public void setTypeface(Typeface newTypeface) {
+        // TermSail guard: same reasoning as updateSize()'s null guard; a programmatic
+        // view can reach setTypeface before setTextSize created the renderer, and the
+        // upstream line dereferences mRenderer.mTextSize unconditionally (NPE).
+        if (mRenderer == null) {
+            float density = getResources().getDisplayMetrics().density;
+            mRenderer = new TerminalRenderer((int) (14 * density), Typeface.MONOSPACE);
+        }
         mRenderer = new TerminalRenderer(mRenderer.mTextSize, newTypeface);
         updateSize();
         invalidate();

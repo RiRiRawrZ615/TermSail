@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- View tag key: the auto-fit-chosen font size in px for a TerminalView.
+         Written by SessionFragment.autoFitColumns on width changes; read by
+         TermPalette.apply so the fit survives style passes and resizes. -->
+    <item type="id" name="termsail_fit_px" />
+</resources>

@@ -116,8 +116,9 @@ class MainActivity : AppCompatActivity(), Prompter {
         binding.bottomNav.selectedItemId = R.id.nav_connections
     }
 
-    /** Open a terminal and switch to the full-screen session view. */
-    fun openHost(h: HostConfig) {
+    /** Open a terminal and switch to the full-screen session view. forceNew skips
+     *  the reuse-existing-session path (long-press Connect now). */
+    fun openHost(h: HostConfig, forceNew: Boolean = false) {
         Log.i(TAG, "openHost ${h.user}@${h.host}:${h.port}")
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -136,7 +137,7 @@ class MainActivity : AppCompatActivity(), Prompter {
         // onStart observe zero sessions and auto-leave back to the landing before the
         // session existed (verified on-device 2026-12-09 via logcat + screenshot).
         supportFragmentManager.executePendingTransactions()
-        frag.openHost(h)
+        frag.openHost(h, forceNew)
     }
 
     /** Leave the session view back to the landing; vaults is RiRi's default tab. */

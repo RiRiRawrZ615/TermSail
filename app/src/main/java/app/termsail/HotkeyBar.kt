@@ -47,9 +47,20 @@ object TermPalette {
         // Skipping this before the emulator exists crashes with an NPE on mFontWidth.
         // setTextSize takes PIXELS, prefs store sp: convert or the font renders at
         // microscopic size on high-density screens.
+        // Single font writer: when auto-fit is on, the fit result stored on the view
+        // (tag written by SessionFragment.autoFitColumns on width changes) wins over
+        // the preference baseline. Every style pass writes that one deterministic
+        // size, so passes and resizes converge instead of ping-ponging (0.10.7 ANR).
         val dm = view.resources.displayMetrics
-        val px = (Prefs.fontSize.coerceIn(6, 40) * dm.density * view.resources.configuration.fontScale).toInt()
-        view.setTextSize(px.coerceAtLeast(8))
+        val baselinePx = (Prefs.fontSize.coerceIn(6, 40) * dm.density *
+                view.resources.configuration.fontScale).toInt().coerceAtLeast(8)
+        val fit = if (Prefs.autofitCols > 0) {
+            view.getTag(R.id.termsail_fit_px) as? Int ?: 0
+        } else {
+            if (view.getTag(R.id.termsail_fit_px) != null) view.setTag(R.id.termsail_fit_px, 0)
+            0
+        }
+        view.setTextSize(if (fit > 0) fit else baselinePx)
         view.setTypeface(typefaceFor(Prefs.font, view.context))
         val em = view.mEmulator ?: return
         val scheme = ColorSchemes.forName(Prefs.palette)

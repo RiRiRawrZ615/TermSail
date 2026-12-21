@@ -1,0 +1,16 @@
+<!-- Status-bar small icon: the launcher terminal glyph rescaled to fill a 24dp
+     canvas. ic_launcher_foreground lives on a 108dp adaptive-icon canvas with a
+     large safe zone, so at notification size its glyph rendered as a tiny blob
+     (RiRi 2026-12-21: "the status bar icon is too small"). Monochrome white for
+     the system status bar mask. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M2.1,3.45 h19.8 v17.1 h-19.8 z M4.8,6.15 h14.4 v11.7 h-14.4 z"/>
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M7.5,9.75 l3.6,3.6 -3.6,3.6"/>
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M14.7,16.95 h4.5"/>
+</vector>

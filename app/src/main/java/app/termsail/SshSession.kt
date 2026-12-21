@@ -46,6 +46,15 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
     var lastError: String? = null
         private set
 
+    /** True while a TUI app (btop/htop/vim/less...) holds the alternate screen.
+     *  Set by onAltScreenChange from the terminal host's drain loop (main thread). */
+    @Volatile
+    var altScreenActive = false
+        private set
+
+    /** Set by the session view to refit the font on alt-screen transitions. */
+    var altListener: ((Boolean) -> Unit)? = null
+
     private var client: SSHClient? = null
     private var sshSession: Session? = null
     private var shell: Session.Shell? = null
@@ -319,11 +328,21 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         else write(data.copyOfRange(offset, offset + count))
     }
 
+    override fun onAltScreenChange(active: Boolean) {
+        altScreenActive = active
+        Log.i(TAG, "session $id: alt screen -> $active")
+        altListener?.invoke(active)
+    }
+
     override fun resizeRemote(columns: Int, rows: Int) {
         termCols = columns
         termRows = rows
         if (state == State.CONNECTED) {
-            controlQueue.offer(Runnable { runCatching { shell?.changeWindowDimensions(columns, rows, 0, 0) } })
+            controlQueue.offer(Runnable {
+                Log.i(DIAG_TAG, "pty resize -> ${columns}x$rows")
+                runCatching { shell?.changeWindowDimensions(columns, rows, 0, 0) }
+                    .onFailure { Log.w(DIAG_TAG, "pty resize failed: " + it.javaClass.simpleName) }
+            })
         }
         // Flush an error held from before the emulator existed.
         val pending = pendingError

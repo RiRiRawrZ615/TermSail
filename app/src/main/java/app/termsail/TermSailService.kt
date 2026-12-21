@@ -92,7 +92,7 @@ class TermSailService : Service() {
             else -> "${SessionManager.all().size} session(s): $names"
         }
         return NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("TermSail")
             .setContentText(text)
             .setContentIntent(open)

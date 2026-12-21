@@ -110,7 +110,7 @@ class HostsFragment : Fragment() {
             .setTitle(h.name.ifEmpty { h.host })
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> (activity as? MainActivity)?.openHost(h)
+                    0 -> (activity as? MainActivity)?.openHost(h, forceNew = true)
                     1 -> HostEditDialogFragment.show(parentFragmentManager, h.id)
                     3 -> {
                         val mac = h.mac
