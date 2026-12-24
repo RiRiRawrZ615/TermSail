@@ -92,7 +92,7 @@ class SessionFragment : Fragment() {
             // connection means.
             val existing = SessionManager.all().firstOrNull {
                 it.host.id == h.id &&
-                    (it.state == SshSession.State.CONNECTING || it.state == SshSession.State.CONNECTED)
+                    (it.state == SessionState.CONNECTING || it.state == SessionState.CONNECTED)
             }
             if (existing != null) {
                 Log.i(TAG, "openHost: reusing session ${existing.id} for ${h.label()}")
@@ -101,6 +101,12 @@ class SessionFragment : Fragment() {
             }
         }
         val s = SessionManager.openHost(h)
+        selectSession(s.id)
+    }
+
+    /** Open (or reuse) the on-device local shell, then show it. */
+    fun openLocal() {
+        val s = SessionManager.openLocal()
         selectSession(s.id)
     }
 
@@ -178,7 +184,7 @@ class SessionFragment : Fragment() {
         return kotlin.math.floor(v.width / cell).toInt()
     }
 
-    private fun addSnippetChip(strip: android.widget.LinearLayout, s: SshSession) {
+    private fun addSnippetChip(strip: android.widget.LinearLayout, s: TermSession) {
         val density = strip.context.resources.displayMetrics.density
         val chip = android.widget.TextView(strip.context)
         chip.text = "Snip"
@@ -201,7 +207,7 @@ class SessionFragment : Fragment() {
         strip.addView(chip, lp)
     }
 
-    private fun newTerminalView(s: SshSession): TerminalView {
+    private fun newTerminalView(s: TermSession): TerminalView {
 
         val v = TerminalView(requireContext(), null)
         v.setIsTerminalViewKeyLoggingEnabled(true)
@@ -251,9 +257,9 @@ class SessionFragment : Fragment() {
         return v
     }
 
-    private fun stateSuffix(s: SshSession) = when (s.state) {
-        SshSession.State.FAILED -> "  ✕"
-        SshSession.State.CLOSED -> "  –"
+    private fun stateSuffix(s: TermSession) = when (s.state) {
+        SessionState.FAILED -> "  ✕"
+        SessionState.CLOSED -> "  –"
         else -> ""
     }
 

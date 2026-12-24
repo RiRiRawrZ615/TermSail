@@ -13,7 +13,7 @@ import java.util.UUID
  */
 object SnippetDialog {
 
-    fun insert(fragment: Fragment, session: SshSession) {
+    fun insert(fragment: Fragment, session: TermSession) {
         val list = SnippetStore.all()
         val builder = MaterialAlertDialogBuilder(fragment.requireContext())
             .setTitle(R.string.snippets)

@@ -34,26 +34,24 @@ import java.security.PublicKey
  * and appended on the main thread by the host, so the emulator never sees two
  * threads at once.
  */
-class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, TerminalSessionClient {
+class SshSession(override val id: Long, override val host: HostConfig) : TermSession, SshTermHost.Remote, TerminalSessionClient {
 
-    enum class State { IDLE, CONNECTING, CONNECTED, FAILED, CLOSED }
-
-    val termHost = SshTermHost(this, this, Prefs.scrollback)
+    override val termHost = SshTermHost(this, this, Prefs.scrollback)
 
     @Volatile
-    var state = State.IDLE
+    override var state = SessionState.IDLE
         private set
-    var lastError: String? = null
+    override var lastError: String? = null
         private set
 
     /** True while a TUI app (btop/htop/vim/less...) holds the alternate screen.
      *  Set by onAltScreenChange from the terminal host's drain loop (main thread). */
     @Volatile
-    var altScreenActive = false
+    override var altScreenActive = false
         private set
 
     /** Set by the session view to refit the font on alt-screen transitions. */
-    var altListener: ((Boolean) -> Unit)? = null
+    override var altListener: ((Boolean) -> Unit)? = null
 
     private var client: SSHClient? = null
     private var sshSession: Session? = null
@@ -72,16 +70,16 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    val title: String get() = termHost.getTitle()?.takeIf { it.isNotEmpty() } ?: host.name
+    override val title: String get() = termHost.getTitle()?.takeIf { it.isNotEmpty() } ?: host.name
 
-    fun attachView(v: View?) {
+    override fun attachView(v: View?) {
         Log.i(DIAG_TAG, "attachView " + (v?.javaClass?.simpleName ?: "null"))
         termHost.viewRef = v
     }
 
-    fun start() {
-        if (state != State.IDLE) return
-        state = State.CONNECTING
+    override fun start() {
+        if (state != SessionState.IDLE) return
+        state = SessionState.CONNECTING
         Log.i(TAG, "session $id: start connecting ${host.user}@${host.host}:${host.port} auth=${host.auth}")
         SessionManager.notifyChanged()
         Thread({
@@ -140,7 +138,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         val sh = ses.startShell()
         shell = sh
         out = sh.getOutputStream()
-        state = State.CONNECTED
+        state = SessionState.CONNECTED
         lastError = null
         Log.i(TAG, "session $id: CONNECTED, shell started ($cols x $rows)")
         SessionManager.notifyChanged()
@@ -245,8 +243,8 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
             if (closedByUser) return
             reason = friendly(e)
         }
-        if (state == State.CLOSED) return
-        state = State.FAILED
+        if (state == SessionState.CLOSED) return
+        state = SessionState.FAILED
         lastError = reason
         Log.w(TAG, "session $id: reader ended: $reason")
         reportError(reason)
@@ -265,7 +263,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
     private fun fail(e: Throwable) {
         if (closedByUser) return
         lastError = friendly(e)
-        state = State.FAILED
+        state = SessionState.FAILED
         Log.w(TAG, "session $id: connect failed: $lastError", e)
         reportError(lastError!!)
         SessionManager.notifyChanged()
@@ -293,7 +291,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
      * buffer (proven on device 2026-12-20 01:17: NetworkOnMainThreadException
      * then ArrayIndexOutOfBoundsException on every keystroke).
      */
-    fun write(bytes: ByteArray) {
+    override fun write(bytes: ByteArray) {
         if (!writeQueue.offer(bytes)) Log.w(DIAG_TAG, "write queue FULL, dropped ${bytes.size} bytes")
     }
 
@@ -319,7 +317,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         }
     }
 
-    fun writeUtf8(s: String) = write(s.toByteArray(Charsets.UTF_8))
+    override fun writeUtf8(s: String) = write(s.toByteArray(Charsets.UTF_8))
 
     // ------------------------------------------------------------------ SshTermHost.Remote
 
@@ -337,7 +335,7 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
     override fun resizeRemote(columns: Int, rows: Int) {
         termCols = columns
         termRows = rows
-        if (state == State.CONNECTED) {
+        if (state == SessionState.CONNECTED) {
             controlQueue.offer(Runnable {
                 Log.i(DIAG_TAG, "pty resize -> ${columns}x$rows")
                 runCatching { shell?.changeWindowDimensions(columns, rows, 0, 0) }
@@ -367,8 +365,8 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
 
     override fun onSessionFinished(finishedSession: SshTermHost) {
         mainHandler.post {
-            if (state != State.CLOSED) {
-                state = State.CLOSED
+            if (state != SessionState.CLOSED) {
+                state = SessionState.CLOSED
                 SessionManager.notifyChanged()
             }
         }
@@ -453,10 +451,10 @@ class SshSession(val id: Long, val host: HostConfig) : SshTermHost.Remote, Termi
         }.start()
     }
 
-    fun closeQuietly() {
-        if (state == State.CLOSED) return
+    override fun closeQuietly() {
+        if (state == SessionState.CLOSED) return
         closedByUser = true
-        state = State.CLOSED
+        state = SessionState.CLOSED
         writerThread?.interrupt()
         runCatching { shell?.close() }
         runCatching { sshSession?.close() }

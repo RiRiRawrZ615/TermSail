@@ -116,6 +116,27 @@ class MainActivity : AppCompatActivity(), Prompter {
         binding.bottomNav.selectedItemId = R.id.nav_connections
     }
 
+    /** Open (or reuse) the on-device local shell session view. */
+    fun openLocal() {
+        Log.i(TAG, "openLocal")
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val frag = sessionFragment ?: SessionFragment().also {
+            sessionFragment = it
+            supportFragmentManager.beginTransaction()
+                .add(R.id.sessionHost, it, "session")
+                .commit()
+        }
+        binding.sessionHost.visibility = View.VISIBLE
+        ViewCompat.requestApplyInsets(binding.root)
+        // Same synchronous-transaction reasoning as openHost above.
+        supportFragmentManager.executePendingTransactions()
+        frag.openLocal()
+    }
+
     /** Open a terminal and switch to the full-screen session view. forceNew skips
      *  the reuse-existing-session path (long-press Connect now). */
     fun openHost(h: HostConfig, forceNew: Boolean = false) {

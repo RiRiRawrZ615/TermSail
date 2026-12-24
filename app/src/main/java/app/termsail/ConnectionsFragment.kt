@@ -5,8 +5,11 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import app.termsail.databinding.FragmentConnectionsBinding
 import app.termsail.databinding.ItemHostBinding
 import org.json.JSONObject
@@ -37,11 +40,9 @@ class ConnectionsFragment : Fragment() {
             } else false
         }
         binding.rowLocal.setOnClickListener {
-            Toast.makeText(requireContext(), "Local shells land in the next milestone", Toast.LENGTH_SHORT).show()
+            (activity as? MainActivity)?.openLocal()
         }
-        binding.rowSftp.setOnClickListener {
-            Toast.makeText(requireContext(), "SFTP land in the next milestone", Toast.LENGTH_SHORT).show()
-        }
+        binding.rowSftp.setOnClickListener { showSftpEntry() }
     }
 
     override fun onStart() {
@@ -63,6 +64,46 @@ class ConnectionsFragment : Fragment() {
         }
         binding.quickInput.setText("")
         (activity as? MainActivity)?.openHost(cfg)
+    }
+
+    // ---------------------------------------------------------------- sftp entry
+
+    private fun showSftpEntry() {
+        val hosts = HostRepository.all()
+        val items = ArrayList<String>()
+        items.add("Quick connect (user@host)")
+        for (h in hosts) items.add(h.label())
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Connect via SFTP")
+            .setItems(items.toTypedArray()) { _, which ->
+                if (which == 0) quickSftpDialog()
+                else startActivity(SftpActivity.intentForHost(requireContext(), hosts[which - 1].id))
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun quickSftpDialog() {
+        val box = LinearLayout(requireContext())
+        box.setPadding(48, 48, 48, 0)
+        val field = EditText(requireContext())
+        field.hint = "user@host -p port"
+        box.addView(field)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Quick SFTP connect")
+            .setView(box)
+            .setPositiveButton("Connect") { d, _ ->
+                val raw = field.text.toString()
+                val cfg = HostConfig.parseQuick(raw)
+                if (cfg != null) {
+                    startActivity(SftpActivity.intentForQuick(requireContext(), cfg))
+                } else {
+                    Toast.makeText(requireContext(), "Could not parse: $raw", Toast.LENGTH_SHORT).show()
+                }
+                d.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun rebuildRecents() {

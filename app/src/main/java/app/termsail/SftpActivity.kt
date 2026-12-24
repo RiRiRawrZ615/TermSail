@@ -1,14 +1,15 @@
 package app.termsail
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -17,6 +18,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import app.termsail.databinding.ActivitySftpBinding
+import app.termsail.databinding.ItemSftpEntryBinding
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.sftp.RemoteResourceInfo
 import net.schmizz.sshj.sftp.SFTPClient
@@ -29,11 +32,20 @@ import java.util.concurrent.TimeUnit
 /**
  * Standalone SFTP browser: list, navigate, mkdir, rename, delete, upload (system
  * picker) and download (into MediaStore Downloads). Launched from the host
- * long-press menu with a host id; opens its own SSH connection separate from
- * terminal sessions so browsing never disturbs a live terminal.
+ * long-press menu with a host id, or from the Connections page "Connect via
+ * SFTP" row with a saved host id or a quick user@host config; opens its own
+ * SSH connection separate from terminal sessions so browsing never disturbs a
+ * live terminal.
+ *
+ * 0.10.10: UI moved from fully-programmatic views to activity_sftp.xml
+ * (MaterialToolbar + icon actions + styled rows + loading/empty/error states +
+ * transfer progress bar + jump-to-path). All sshj logic and its threading
+ * rules are unchanged: every sftp call stays on the background thread, and the
+ * AIOOBE self-heal reconnect is preserved.
  */
 class SftpActivity : AppCompatActivity() {
 
+    private lateinit var binding: ActivitySftpBinding
     private lateinit var host: HostConfig
     private lateinit var pathView: TextView
     private lateinit var list: RecyclerView
@@ -50,46 +62,56 @@ class SftpActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val id = intent.getStringExtra("host_id").orEmpty()
-        host = HostRepository.byId(id) ?: HostRepository.all().firstOrNull() ?: return finish()
-
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        val top = LinearLayout(this)
-        top.orientation = LinearLayout.HORIZONTAL
-        top.gravity = Gravity.CENTER_VERTICAL
-        pathView = TextView(this)
-        pathView.textSize = 14f
-        pathView.setPadding(24, 24, 8, 24)
-        pathView.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        top.addView(pathView)
-        for (label in listOf("Up", "Mkdir", "Upload", "Refresh")) {
-            val b = Button(this)
-            b.text = label
-            b.textSize = 12f
-            b.setOnClickListener {
-                when (label) {
-                    "Up" -> goUp()
-                    "Mkdir" -> promptMkdir()
-                    "Upload" -> uploadPicker.launch(arrayOf("*/*"))
-                    else -> refresh()
-                }
-            }
-            top.addView(b)
+        val quick = intent.getBooleanExtra(EXTRA_QUICK, false)
+        val quickHost = intent.getStringExtra(EXTRA_HOST).orEmpty()
+        val resolved: HostConfig? = if (quick && quickHost.isNotEmpty()) {
+            HostConfig(
+                name = "",
+                host = quickHost,
+                port = intent.getIntExtra(EXTRA_PORT, 22),
+                user = intent.getStringExtra(EXTRA_USER).orEmpty(),
+            )
+        } else {
+            HostRepository.byId(intent.getStringExtra(EXTRA_HOST_ID).orEmpty())
+                ?: HostRepository.all().firstOrNull()
         }
-        root.addView(top)
-        list = RecyclerView(this)
+        if (resolved == null) {
+            finish()
+            return
+        }
+        host = resolved
+
+        binding = ActivitySftpBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        pathView = binding.pathView
+        list = binding.list
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
-        root.addView(list, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+
+        binding.toolbar.title = host.label()
+        binding.toolbar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.menu_up -> goUp()
+                R.id.menu_mkdir -> promptMkdir()
+                R.id.menu_upload -> uploadPicker.launch(arrayOf("*/*"))
+                R.id.menu_jump -> jumpToPath()
+                R.id.menu_refresh -> refresh()
+                else -> return@setOnMenuItemClickListener false
+            }
+            true
+        }
+        binding.pathView.setOnClickListener { jumpToPath() }
+        binding.stateRetry.setOnClickListener { retryReconnect() }
+
+        showLoading("Connecting to ${host.host}...")
         connectAndList()
     }
 
     // ---------------------------------------------------------------- connection
 
     private fun connectAndList() = background {
+        showLoading("Connecting to ${host.host}...")
         var err: String? = null
         runCatching {
             val c = SSHClient(SshCrypto.newConfig())
@@ -110,7 +132,10 @@ class SftpActivity : AppCompatActivity() {
             refreshList()
         }.onFailure { err = it.message ?: it.javaClass.simpleName }
         val e = err
-        if (e != null) onUi { Toast.makeText(this@SftpActivity, "SFTP: $e", Toast.LENGTH_LONG).show() }
+        if (e != null) {
+            showError(e)
+            onUi { Toast.makeText(this@SftpActivity, "SFTP: $e", Toast.LENGTH_LONG).show() }
+        }
     }
 
     private fun auth(c: SSHClient) {
@@ -128,7 +153,7 @@ class SftpActivity : AppCompatActivity() {
         onUi {
             val box = LinearLayout(this)
             box.setPadding(48, 48, 48, 0)
-            val field = android.widget.EditText(this)
+            val field = EditText(this)
             field.hint = "Password"
             box.addView(field)
             MaterialAlertDialogBuilder(this)
@@ -188,10 +213,32 @@ class SftpActivity : AppCompatActivity() {
         }
     }
 
+    private fun jumpToPath() {
+        val box = LinearLayout(this)
+        box.setPadding(48, 48, 48, 0)
+        val field = EditText(this)
+        field.hint = "/path/to/folder"
+        field.setText(cwd)
+        box.addView(field)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Open path")
+            .setView(box)
+            .setPositiveButton("Go") { d, _ ->
+                val p = field.text.toString().trim()
+                if (p.isNotEmpty()) background {
+                    cwd = p
+                    refreshList()
+                }
+                d.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun promptMkdir() {
         val box = LinearLayout(this)
         box.setPadding(48, 48, 48, 0)
-        val field = android.widget.EditText(this)
+        val field = EditText(this)
         field.hint = "Folder name"
         box.addView(field)
         MaterialAlertDialogBuilder(this)
@@ -210,6 +257,7 @@ class SftpActivity : AppCompatActivity() {
     }
 
     private fun uploadFrom(uri: Uri) {
+        binding.progress.visibility = View.VISIBLE
         background {
             var err: String? = null
             runCatching {
@@ -222,7 +270,10 @@ class SftpActivity : AppCompatActivity() {
                 tmp.delete()
             }.onFailure { err = it.message }
             val e = err
-            onUi { Toast.makeText(this, e ?: "Uploaded", Toast.LENGTH_SHORT).show() }
+            onUi {
+                binding.progress.visibility = View.GONE
+                Toast.makeText(this, e ?: "Uploaded", Toast.LENGTH_SHORT).show()
+            }
             refreshList()
         }
     }
@@ -239,34 +290,40 @@ class SftpActivity : AppCompatActivity() {
             .setItems(items) { _, which ->
                 when {
                     items[which] == "Open" -> background { cwd = join(name); refreshList() }
-                    items[which] == "Download" -> background {
-                        var err: String? = null
-                        runCatching {
-                            val tmp = java.io.File(cacheDir, name)
-                            sftp?.get(join(name), tmp.absolutePath)
-                            val values = android.content.ContentValues().apply {
-                                put(MediaStore.Downloads.DISPLAY_NAME, name)
-                                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
-                            }
-                            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                                val out = contentResolver.insert(
-                                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                                out?.let { u ->
-                                    contentResolver.openOutputStream(u)?.use { os ->
-                                        tmp.inputStream().use { it.copyTo(os) }
-                                    }
+                    items[which] == "Download" -> {
+                        binding.progress.visibility = View.VISIBLE
+                        background {
+                            var err: String? = null
+                            runCatching {
+                                val tmp = java.io.File(cacheDir, name)
+                                sftp?.get(join(name), tmp.absolutePath)
+                                val values = android.content.ContentValues().apply {
+                                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                                    put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
                                 }
-                            } else {
-                                val dst = java.io.File(getExternalFilesDir(null), name)
-                                tmp.inputStream().use { input ->
-                                    dst.outputStream().use { input.copyTo(it) }
+                                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                                    val out = contentResolver.insert(
+                                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                    out?.let { u ->
+                                        contentResolver.openOutputStream(u)?.use { os ->
+                                            tmp.inputStream().use { it.copyTo(os) }
+                                        }
+                                    }
+                                } else {
+                                    val dst = java.io.File(getExternalFilesDir(null), name)
+                                    tmp.inputStream().use { input ->
+                                        dst.outputStream().use { input.copyTo(it) }
+                                    }
+                                    tmp.delete()
                                 }
                                 tmp.delete()
+                            }.onFailure { err = it.message }
+                            val e = err
+                            onUi {
+                                binding.progress.visibility = View.GONE
+                                Toast.makeText(this, e ?: "Saved to Downloads: $name", Toast.LENGTH_SHORT).show()
                             }
-                            tmp.delete()
-                        }.onFailure { err = it.message }
-                        val e = err
-                        onUi { Toast.makeText(this, e ?: "Saved to Downloads: $name", Toast.LENGTH_SHORT).show() }
+                        }
                     }
                     items[which] == "Rename" -> promptRename(entry)
                     else -> background {
@@ -283,7 +340,7 @@ class SftpActivity : AppCompatActivity() {
     private fun promptRename(entry: RemoteResourceInfo) {
         val box = LinearLayout(this)
         box.setPadding(48, 48, 48, 0)
-        val field = android.widget.EditText(this)
+        val field = EditText(this)
         field.hint = "New name"
         field.setText(entry.name)
         box.addView(field)
@@ -307,6 +364,12 @@ class SftpActivity : AppCompatActivity() {
 
     private fun refresh() = background { refreshList() }
 
+    private fun retryReconnect() = background {
+        runCatching { sftp?.close() }
+        runCatching { client?.disconnect() }
+        connectAndList()
+    }
+
     private fun refreshList() {
         var err: String? = null
         runCatching {
@@ -316,6 +379,7 @@ class SftpActivity : AppCompatActivity() {
             onUi {
                 pathView.text = cwd
                 adapter.notifyDataSetChanged()
+                if (entries.isEmpty()) showEmpty() else showList()
             }
         }.onFailure { err = it.message
             Log.w("TermSail", "sftp ls failed path=$cwd", it)
@@ -325,14 +389,56 @@ class SftpActivity : AppCompatActivity() {
             if (it is ArrayIndexOutOfBoundsException) {
                 runCatching { sftp?.close() }
                 connectAndList()
+                err = null // the reconnect owns UI/state from here; skip the error paint
             }
         }
         val e = err
-        if (e != null) onUi { Toast.makeText(this, "SFTP: $e", Toast.LENGTH_LONG).show() }
+        if (e != null) {
+            showError(e)
+            onUi { Toast.makeText(this, "SFTP: $e", Toast.LENGTH_LONG).show() }
+        }
     }
 
     private fun join(name: String): String =
         if (cwd == "~" || cwd == "/") "$cwd/$name" else "$cwd/$name".replace("//", "/")
+
+    private fun humanSize(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+        bytes < 1024L * 1024 * 1024 -> "${bytes / (1024 * 1024)} MB"
+        else -> String.format(java.util.Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
+    }
+
+    // ---------------------------------------------------------------- states
+
+    private fun showLoading(text: String) = onUi {
+        binding.stateView.visibility = View.VISIBLE
+        binding.stateSpinner.visibility = View.VISIBLE
+        binding.stateText.text = text
+        binding.stateRetry.visibility = View.GONE
+        binding.list.visibility = View.GONE
+    }
+
+    private fun showEmpty() = onUi {
+        binding.stateView.visibility = View.VISIBLE
+        binding.stateSpinner.visibility = View.GONE
+        binding.stateText.text = "Empty folder"
+        binding.stateRetry.visibility = View.GONE
+        binding.list.visibility = View.VISIBLE
+    }
+
+    private fun showError(msg: String) = onUi {
+        binding.stateView.visibility = View.VISIBLE
+        binding.stateSpinner.visibility = View.GONE
+        binding.stateText.text = msg
+        binding.stateRetry.visibility = View.VISIBLE
+        binding.list.visibility = View.VISIBLE
+    }
+
+    private fun showList() = onUi {
+        binding.stateView.visibility = View.GONE
+        binding.list.visibility = View.VISIBLE
+    }
 
     private fun toast(msg: String?) = onUi {
         Toast.makeText(this, msg ?: "failed", Toast.LENGTH_SHORT).show()
@@ -357,22 +463,27 @@ class SftpActivity : AppCompatActivity() {
 
     inner class EntryAdapter : RecyclerView.Adapter<EntryVH>() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): EntryVH {
-            val tv = TextView(parent.context)
-            tv.textSize = 14f
-            tv.setPadding(24, 18, 24, 18)
-            return EntryVH(tv)
+            val b = ItemSftpEntryBinding.inflate(
+                android.view.LayoutInflater.from(parent.context), parent, false)
+            return EntryVH(b)
         }
 
         override fun onBindViewHolder(holder: EntryVH, position: Int) {
             val e = entries[position]
-            val suffix = if (e.isDirectory) "/" else "  ${e.attributes.size} B"
-            holder.tv.text = e.name + suffix
-            holder.tv.setTextColor(
-                if (e.isDirectory) 0xFF73A2E5.toInt() else 0xFFC9D1E0.toInt()
-            )
+            val b = holder.binding
+            if (e.isDirectory) {
+                b.entryIcon.setImageResource(R.drawable.ic_folder_sftp)
+                b.entryIcon.setColorFilter(0xFF73A2E5.toInt())
+                b.entryMeta.text = "folder"
+            } else {
+                b.entryIcon.setImageResource(R.drawable.ic_file_sftp)
+                b.entryIcon.colorFilter = null
+                b.entryMeta.text = humanSize(e.attributes.size)
+            }
+            b.entryName.text = e.name
             // Tap a folder to enter it, tap a file for its menu; the menu
             // (including rename/delete for folders) lives on long-press.
-            holder.tv.setOnClickListener {
+            b.root.setOnClickListener {
                 if (e.isDirectory) {
                     // ls() touches the socket: keep it off the main thread like
                     // every other sshj call in this activity.
@@ -382,11 +493,29 @@ class SftpActivity : AppCompatActivity() {
                     }
                 } else fileActions(e)
             }
-            holder.tv.setOnLongClickListener { fileActions(e); true }
+            b.root.setOnLongClickListener { fileActions(e); true }
         }
 
         override fun getItemCount(): Int = entries.size
     }
 
-    class EntryVH(val tv: TextView) : RecyclerView.ViewHolder(tv)
+    class EntryVH(val binding: ItemSftpEntryBinding) : RecyclerView.ViewHolder(binding.root)
+
+    companion object {
+        const val EXTRA_HOST_ID = "host_id"
+        const val EXTRA_QUICK = "quick"
+        private const val EXTRA_USER = "quick_user"
+        private const val EXTRA_HOST = "quick_host"
+        private const val EXTRA_PORT = "quick_port"
+
+        fun intentForHost(ctx: Context, hostId: String): Intent =
+            Intent(ctx, SftpActivity::class.java).putExtra(EXTRA_HOST_ID, hostId)
+
+        fun intentForQuick(ctx: Context, cfg: HostConfig): Intent =
+            Intent(ctx, SftpActivity::class.java)
+                .putExtra(EXTRA_QUICK, true)
+                .putExtra(EXTRA_USER, cfg.user)
+                .putExtra(EXTRA_HOST, cfg.host)
+                .putExtra(EXTRA_PORT, cfg.port)
+    }
 }

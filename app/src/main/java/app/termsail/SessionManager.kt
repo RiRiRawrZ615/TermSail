@@ -18,7 +18,7 @@ object SessionManager {
     lateinit var appContext: Context
         private set
 
-    private val sessions = ArrayList<SshSession>()
+    private val sessions = ArrayList<TermSession>()
     private val listeners = ArrayList<Listener>()
     private var idCounter = 1L
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -29,7 +29,7 @@ object SessionManager {
         appContext = ctx.applicationContext
     }
 
-    fun openHost(h: HostConfig): SshSession {
+    fun openHost(h: HostConfig): TermSession {
         Prefs.addRecent(h)
         val s = SshSession(idCounter++, h)
         synchronized(sessions) { sessions.add(s) }
@@ -39,13 +39,35 @@ object SessionManager {
         return s
     }
 
-    fun all(): List<SshSession> = synchronized(sessions) { ArrayList(sessions) }
+    /** The saved-local session id; one live local shell at a time, reused. */
+    const val LOCAL_HOST_ID = "termsail-local"
 
-    fun activeCountForHost(hostId: String): Int = synchronized(sessions) {
-        sessions.count { it.host.id == hostId && (it.state == SshSession.State.CONNECTING || it.state == SshSession.State.CONNECTED) }
+    /** Open (or reuse) the on-device local shell session. No recents entry:
+     *  recents are ssh quick-connections, and the Local row is a fixed slot. */
+    fun openLocal(): TermSession {
+        synchronized(sessions) {
+            val existing = sessions.firstOrNull {
+                it.host.id == LOCAL_HOST_ID &&
+                    (it.state == SessionState.CONNECTING || it.state == SessionState.CONNECTED)
+            }
+            if (existing != null) return existing
+        }
+        val h = HostConfig(id = LOCAL_HOST_ID, name = "Local", host = "local", user = "", port = 0)
+        val s = LocalSession(idCounter++, h)
+        synchronized(sessions) { sessions.add(s) }
+        s.start()
+        TermSailService.ensure(appContext)
+        notifyChanged()
+        return s
     }
 
-    fun close(s: SshSession) {
+    fun all(): List<TermSession> = synchronized(sessions) { ArrayList(sessions) }
+
+    fun activeCountForHost(hostId: String): Int = synchronized(sessions) {
+        sessions.count { it.host.id == hostId && (it.state == SessionState.CONNECTING || it.state == SessionState.CONNECTED) }
+    }
+
+    fun close(s: TermSession) {
         synchronized(sessions) { sessions.remove(s) }
         s.closeQuietly()
         notifyChanged()
