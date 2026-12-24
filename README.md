@@ -21,11 +21,14 @@ thread per connection, and rendering only when data actually arrives.
   </tr>
   <tr>
     <td align="center"><a href="assets/screenshot-terminal.jpg"><img src="assets/screenshot-terminal.jpg" height="360"></a><br><b>Live session</b><br>real terminal + hotkey chip row</td>
-    <td align="center"><a href="assets/screenshot-sftp.jpg"><img src="assets/screenshot-sftp.jpg" height="360"></a><br><b>SFTP browser</b><br>navigate, upload, download</td>
+    <td align="center"><a href="assets/screenshot-sftp.jpg"><img src="assets/screenshot-sftp.jpg" height="360"></a><br><b>SFTP browser</b><br>toolbar actions, jump-to-path, progress</td>
   </tr>
   <tr>
     <td align="center"><a href="assets/screenshot-settings.jpg"><img src="assets/screenshot-settings.jpg" height="360"></a><br><b>Settings</b><br>fonts, keychain, backup &amp; restore, autofit</td>
     <td align="center"><a href="assets/screenshot-about-license.jpg"><img src="assets/screenshot-about-license.jpg" height="360"></a><br><b>License</b><br>MIT, no accounts, no telemetry</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="assets/screenshot-local.jpg"><img src="assets/screenshot-local.jpg" height="360"></a><br><b>Local shell</b><br>on-device root shell (PTY)</td>
   </tr>
 </table>
 
@@ -37,7 +40,11 @@ thread per connection, and rendering only when data actually arrives.
   real terminal would), quick-connect bar accepting `ssh user@host -p 2222`, embedded
   terminals, extra-keys hotkey row.
 - **SFTP browser** - list, navigate, mkdir, rename, delete, upload via system picker,
-  download to the Downloads folder.
+  download to the Downloads folder; toolbar icon actions, jump-to-path, transfer progress;
+  reachable from the Connections page with a saved host or a quick `user@host`.
+- **Local shell** - on-device terminal session from the Connections page: root PTY when
+  KernelSU grants the app, root or app-uid pipe shells as fallbacks, with cooked-mode
+  echo for the no-PTY modes.
 - **Snippets** - store, insert and manage reusable command blocks.
 - **Keychain** - SSH key and password store with a per-host picker (JSON in the app-private
   dir; the platform encrypts app-private storage at rest).
