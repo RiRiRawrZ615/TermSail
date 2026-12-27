@@ -14,7 +14,12 @@ data class HostConfig(
     var password: String? = null,
     var keyPath: String? = null,
     var keyPass: String = "",
-    var mac: String = ""
+    var mac: String = "",
+    /** Learned 2026-12-27: a whiptail/newt dialog was detected in a session to
+     *  this host. Sessions to flagged hosts start at fit-size font from connect so
+     *  static-draw TUIs query the fitted width and center correctly from their
+     *  first frame (whiptail locks geometry at startup; see SshTermHost). */
+    var tuiPin: Boolean = false
 ) {
     companion object {
         const val AUTH_NONE = "none"
@@ -31,7 +36,8 @@ data class HostConfig(
             password = if (o.isNull("password")) null else o.optString("password"),
             keyPath = if (o.isNull("keyPath")) null else o.optString("keyPath"),
             keyPass = o.optString("keyPass", ""),
-            mac = o.optString("mac", "")
+            mac = o.optString("mac", ""),
+            tuiPin = o.optBoolean("tuiPin", false)
         )
 
         /** Parses "ssh user@host -p 2222", "user@host:2222", or "host". */
@@ -79,7 +85,7 @@ data class HostConfig(
         put("password", password ?: JSONObject.NULL)
         put("keyPath", keyPath ?: JSONObject.NULL)
         put("keyPass", keyPass)
-        put("mac", mac)
+        put("mac", mac); put("tuiPin", tuiPin)
     }
 
     fun label(): String = name.ifEmpty { "${user}@${host}" }

@@ -85,6 +85,10 @@ class SshSession(override val id: Long, override val host: HostConfig) : TermSes
 
     override fun start() {
         if (state != SessionState.IDLE) return
+        // Hosts that have ever run a whiptail/newt dialog start pinned at fit
+        // size: the PTY advertises the fitted width from connect and static-draw
+        // TUIs center correctly from their first frame.
+        if (HostRepository.byId(host.id)?.tuiPin == true) tuiFontPinnedFlag = true
         state = SessionState.CONNECTING
         Log.i(TAG, "session $id: start connecting ${host.user}@${host.host}:${host.port} auth=${host.auth}")
         SessionManager.notifyChanged()
@@ -341,6 +345,16 @@ class SshSession(override val id: Long, override val host: HostConfig) : TermSes
     override fun onNewtDetected() {
         tuiFontPinnedFlag = true
         Log.i(TAG, "session $id: whiptail/newt detected, font pinned for session")
+        // Learn the host: from now on, sessions to it start pre-sized so whiptail
+        // and friends center correctly from their FIRST frame (the learning
+        // session itself keeps its one mis-centered dialog; a frame drawn before
+        // the resize existed cannot be repaired afterwards).
+        val h = HostRepository.byId(host.id)
+        if (h != null && !h.tuiPin) {
+            h.tuiPin = true
+            HostRepository.upsert(h)
+            Log.i(TAG, "session $id: host ${host.id} flagged tuiPin")
+        }
     }
 
     override fun resizeRemote(columns: Int, rows: Int) {
