@@ -50,6 +50,12 @@ class SshSession(override val id: Long, override val host: HostConfig) : TermSes
     override var altScreenActive = false
         private set
 
+    @Volatile
+    private var tuiFontPinnedFlag = false
+
+    override val tuiFontPinned: Boolean
+        get() = tuiFontPinnedFlag
+
     /** Set by the session view to refit the font on alt-screen transitions. */
     override var altListener: ((Boolean) -> Unit)? = null
 
@@ -330,6 +336,11 @@ class SshSession(override val id: Long, override val host: HostConfig) : TermSes
         altScreenActive = active
         Log.i(TAG, "session $id: alt screen -> $active")
         altListener?.invoke(active)
+    }
+
+    override fun onNewtDetected() {
+        tuiFontPinnedFlag = true
+        Log.i(TAG, "session $id: whiptail/newt detected, font pinned for session")
     }
 
     override fun resizeRemote(columns: Int, rows: Int) {

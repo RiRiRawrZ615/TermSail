@@ -234,8 +234,10 @@ class SessionFragment : Fragment() {
         s.attachView(v)
         // TUI alt-screen transitions drive the dynamic fit (fires on the main thread
         // from the drain loop): shrink while a wide TUI is up, restore on exit.
+        // Whiptail-pinned sessions skip the restore: their static dialogs need the
+        // fitted geometry to stay put for every dialog in the session.
         s.altListener = { active ->
-            if (_binding != null) termViews[s.id]?.let { applyFitMode(it, active) }
+            if (_binding != null) termViews[s.id]?.let { applyFitMode(it, active || s.tuiFontPinned) }
         }
         TermPalette.apply(v)
         // TermSail: keyboard comes up with the terminal, not on a blind tap.
@@ -250,7 +252,7 @@ class SessionFragment : Fragment() {
                 oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int
             ) {
                 if (view.width > 0 && (right - left) != (oldRight - oldLeft)) {
-                    v.post { applyFitMode(v, s.altScreenActive) }
+                    v.post { applyFitMode(v, s.altScreenActive || s.tuiFontPinned) }
                 }
             }
         })

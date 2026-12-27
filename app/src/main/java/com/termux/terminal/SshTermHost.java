@@ -28,6 +28,11 @@ public class SshTermHost extends TerminalOutput {
         void resizeRemote(int columns, int rows);
         /** TermSail: TUI alt-screen takeover/restore; implemented by SshSession. */
         void onAltScreenChange(boolean active);
+
+        /** TermSail: a whiptail/newt dialog was detected in the stream; the session
+         *  pins its font for its whole life so later dialogs draw at fit size.
+         *  Default no-op; SshSession overrides. */
+        default void onNewtDetected() {}
     }
 
     public TerminalEmulator mEmulator;
@@ -180,6 +185,24 @@ public class SshTermHost extends TerminalOutput {
         if (mClient != null) mClient.onTextChanged(this);
     }
 
+    /** newt init marker: ESC[?1049h (alt screen) immediately followed by
+     *  ESC[22;0;0t (xterm title-stack push). Whiptail and every other newt-based
+     *  dialog program emits this pair as its very first output; scanned in the
+     *  batch that carries the alt switch. Verified against captured whiptail
+     *  bytes on 2026-12-27 (nvidia, /tmp/wt_sig.out). */
+    private static boolean containsNewtSignature(byte[] buf, int len) {
+        final byte[] sig = {0x1b, '[', '?', '1', '0', '4', '9', 'h',
+                            0x1b, '[', '2', '2', ';', '0', ';', '0', 't'};
+        outer:
+        for (int i = 0; i + sig.length <= len; i++) {
+            for (int j = 0; j < sig.length; j++) {
+                if (buf[i + j] != sig[j]) continue outer;
+            }
+            return true;
+        }
+        return false;
+    }
+
     private static final int MSG_NEW_INPUT = 1;
 
     private class MainThreadHandler extends Handler {
@@ -209,6 +232,10 @@ public class SshTermHost extends TerminalOutput {
                     if (alt != mLastAltScreen) {
                         mLastAltScreen = alt;
                         mRemote.onAltScreenChange(alt);
+                        if (alt && containsNewtSignature(mReceiveBuffer, bytesRead)) {
+                            Log.i("TermSailDiag", "newt/whiptail signature detected");
+                            mRemote.onNewtDetected();
+                        }
                     }
                 }
             }

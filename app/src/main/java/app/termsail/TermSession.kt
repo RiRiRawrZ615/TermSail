@@ -20,6 +20,15 @@ interface TermSession {
     val title: String
     val altScreenActive: Boolean
     var altListener: ((Boolean) -> Unit)?
+
+    /** True once a whiptail/newt dialog has been detected in this session's stream.
+     *  Sessions with this set keep fit-size font for their whole life: static-draw
+     *  TUIs (whiptail dialogs and other newt programs) position their box once, at
+     *  whatever width the terminal had at draw time, so a mid-session resize
+     *  mis-centers the first frame for that dialog's life. Pinning from detection
+     *  onward makes every later dialog draw at the fitted geometry. Default false;
+     *  SshSession overrides. (2026-12-27) */
+    val tuiFontPinned: Boolean get() = false
     fun attachView(v: android.view.View?)
     fun start()
     fun closeQuietly()
