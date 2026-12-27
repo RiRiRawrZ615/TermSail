@@ -278,10 +278,58 @@ class SftpActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Follow a symlink: read its target, resolve relative targets against the
+     * entry's parent, verify the resolved path exists (a broken link toasts
+     * instead of landing on the error screen), then navigate into it. Every
+     * sshj call stays on the background thread like the rest of this activity.
+     * Symlinks used to render as plain files with a misleading byte size and no
+     * way through (RiRi 2026-12-27).
+     */
+    private fun followLink(entry: RemoteResourceInfo) {
+        background {
+            var err: String? = null
+            runCatching {
+                val target = sftp?.readlink(entry.path)
+                    ?: throw java.io.IOException("readlink failed")
+                val resolved = if (target.startsWith("/")) {
+                    normalizeRemote(target)
+                } else {
+                    normalizeRemote(((entry.parent ?: cwd).let { if (it.endsWith("/")) it else "$it/" }) + target)
+                }
+                runCatching { sftp?.stat(resolved) }.getOrNull()
+                    ?: throw java.io.IOException("broken symlink: ${entry.name} -> $target")
+                cwd = resolved
+                refreshList()
+            }.onFailure { err = it.message ?: it.javaClass.simpleName }
+            val e = err
+            if (e != null) toast(e)
+        }
+    }
+
+    /** Collapse "." and ".." segments and duplicate slashes in a remote path. */
+    private fun normalizeRemote(path: String): String {
+        val parts = ArrayList<String>()
+        for (seg in path.split("/")) {
+            when (seg) {
+                "", "." -> {}
+                ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.size - 1)
+                else -> parts.add(seg)
+            }
+        }
+        return (if (path.startsWith("/")) "/" else "") + parts.joinToString("/")
+    }
+
+    private fun isSymlink(entry: RemoteResourceInfo): Boolean =
+        entry.attributes.type == net.schmizz.sshj.sftp.FileMode.Type.SYMLINK
+
     private fun fileActions(entry: RemoteResourceInfo) {
         val name = entry.name
+        val link = isSymlink(entry)
         val items = if (entry.isDirectory) {
             arrayOf("Open", "Rename", "Delete")
+        } else if (link) {
+            arrayOf("Open", "Download", "Rename", "Delete")
         } else {
             arrayOf("Download", "Rename", "Delete")
         }
@@ -289,7 +337,9 @@ class SftpActivity : AppCompatActivity() {
             .setTitle(name)
             .setItems(items) { _, which ->
                 when {
-                    items[which] == "Open" -> background { cwd = join(name); refreshList() }
+                    items[which] == "Open" ->
+                        if (link) followLink(entry)
+                        else background { cwd = join(name); refreshList() }
                     items[which] == "Download" -> {
                         binding.progress.visibility = View.VISIBLE
                         background {
@@ -471,20 +521,29 @@ class SftpActivity : AppCompatActivity() {
         override fun onBindViewHolder(holder: EntryVH, position: Int) {
             val e = entries[position]
             val b = holder.binding
+            val link = isSymlink(e)
             if (e.isDirectory) {
                 b.entryIcon.setImageResource(R.drawable.ic_folder_sftp)
                 b.entryIcon.setColorFilter(0xFF73A2E5.toInt())
                 b.entryMeta.text = "folder"
+            } else if (link) {
+                // Distinct tint + meta so a symlink stops masquerading as a plain
+                // file with a misleading byte size; tap follows it (below).
+                b.entryIcon.setImageResource(R.drawable.ic_file_sftp)
+                b.entryIcon.setColorFilter(0xFFB58CE5.toInt())
+                b.entryMeta.text = "symlink"
             } else {
                 b.entryIcon.setImageResource(R.drawable.ic_file_sftp)
                 b.entryIcon.colorFilter = null
                 b.entryMeta.text = humanSize(e.attributes.size)
             }
             b.entryName.text = e.name
-            // Tap a folder to enter it, tap a file for its menu; the menu
-            // (including rename/delete for folders) lives on long-press.
+            // Tap a folder to enter it, tap a symlink to follow it, tap a file for
+            // its menu; the menu (including rename/delete for folders) lives on
+            // long-press.
             b.root.setOnClickListener {
-                if (e.isDirectory) {
+                if (link) followLink(e)
+                else if (e.isDirectory) {
                     // ls() touches the socket: keep it off the main thread like
                     // every other sshj call in this activity.
                     background {
