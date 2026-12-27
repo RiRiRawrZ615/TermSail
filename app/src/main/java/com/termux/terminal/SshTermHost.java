@@ -302,7 +302,7 @@ public class SshTermHost extends TerminalOutput {
                         toAppend = translateNewtBytes(mReceiveBuffer, bytesRead, mNewtK);
                         toLen = toAppend.length;
                     }
-                    mEmulator.append(toAppend, 0, toLen);
+                    mEmulator.append(toAppend, toLen);
                     notifyScreenUpdate();
                     // TermSail: detect TUI alt-screen transitions. btop/htop/vim/less
                     // take the alternate screen over on start and hand it back on exit;
