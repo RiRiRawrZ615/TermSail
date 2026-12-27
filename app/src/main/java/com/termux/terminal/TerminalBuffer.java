@@ -446,6 +446,20 @@ public final class TerminalBuffer {
      * @param bottomMargin One line after the last line that is scrolled.
      * @param style        the style for the newly exposed line.
      */
+    /**
+     * TermSail: shift every visible row of the active screen k columns right (see
+     * TerminalRow.shiftRight). Called right after an emulator resize that re-centered
+     * nothing, to re-center a static-draw TUI's painted frame (newt/whiptail,
+     * 2026-12-27). Only non-blank rows move; blanks stay blanks.
+     */
+    public void shiftVisibleRowsRight(int k) {
+        if (k <= 0) return;
+        for (int y = 0; y < getActiveRows(); y++) {
+            TerminalRow row = mLines[externalToInternalRow(y)];
+            if (row != null && !row.isBlank()) row.shiftRight(k);
+        }
+    }
+
     public void scrollDownOneLine(int topMargin, int bottomMargin, long style) {
         if (topMargin > bottomMargin - 1 || topMargin < 0 || bottomMargin > mScreenRows)
             throw new IllegalArgumentException("topMargin=" + topMargin + ", bottomMargin=" + bottomMargin + ", mScreenRows=" + mScreenRows);

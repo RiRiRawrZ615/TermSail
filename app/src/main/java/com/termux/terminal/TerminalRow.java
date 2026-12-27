@@ -52,6 +52,24 @@ public final class TerminalRow {
     /** If this row has a {@link TerminalBitmap}. Used for performance only. */
     public boolean mHasTerminalBitmap;
 
+    /**
+     * TermSail: shift the row's content k columns right, inserting blank cells at the
+     * start and clamping anything that would pass the row's column count. Used to
+     * re-center a static-draw TUI's already-painted frame after the terminal width
+     * changed underneath it (newt/whiptail dialogs, 2026-12-27). Styles shift with
+     * the content so colors stay glued to their cells.
+     */
+    public void shiftRight(int k) {
+        if (k <= 0) return;
+        int n = Math.min(mSpaceUsed, mColumns - k);
+        if (n <= 0) return;
+        System.arraycopy(mStyle, 0, mStyle, k, n);
+        for (int i = 0; i < k; i++) mStyle[i] = 0;
+        System.arraycopy(mText, 0, mText, k, n);
+        for (int i = 0; i < k; i++) mText[i] = ' ';
+        mSpaceUsed += n;
+    }
+
     /** Construct a blank row (containing only whitespace, ' ') with a specified style. */
     public TerminalRow(int columns, long style) {
         mColumns = columns;

@@ -48,6 +48,16 @@ public class SshTermHost extends TerminalOutput {
     private final byte[] mUtf8InputBuffer = new byte[5];
     private int mExitStatus = -2; // -2 = still running
     private boolean mLastAltScreen = false;
+    // TermSail newt/whiptail re-centering (2026-12-27): a static-draw TUI paints its
+    // dialog centered for the width it queried at startup; when our auto-fit resizes
+    // the screen underneath it, the painted frame keeps the old geometry. We re-center
+    // it ourselves: W0 = width at dialog start, on the first wider resize we shift the
+    // painted rows right by k=(W1-W0)/2 and translate later full-row writes by the
+    // same k so partial redraws (selection highlight) stay glued to the frame.
+    private int mNewtW0 = -1;
+    private boolean mNewtPending = false;
+    private boolean mNewtTranslating = false;
+    private int mNewtK = 0;
 
     public SshTermHost(Remote remote, TerminalSessionClient client, int transcriptRows) {
         mRemote = remote;
@@ -62,6 +72,16 @@ public class SshTermHost extends TerminalOutput {
 
     /** Called by TerminalView.updateSize(); creates the emulator on first use. */
     public void updateSize(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
+        if (mNewtPending && mNewtW0 >= 0 && columns > mNewtW0 && mEmulator != null) {
+            mNewtK = (columns - mNewtW0) / 2;
+            if (mNewtK > 0) {
+                TerminalBuffer sb = mEmulator.getScreen();
+                if (sb != null) sb.shiftVisibleRowsRight(mNewtK);
+            }
+            mNewtTranslating = true;
+            mNewtPending = false;
+            Log.i("TermSailDiag", "newt re-center shift k=" + mNewtK);
+        }
         if (mEmulator == null) {
             mEmulator = new TerminalEmulator(this, columns, rows, cellWidthPixels, cellHeightPixels,
                     mTranscriptRows, mClient);
@@ -185,6 +205,63 @@ public class SshTermHost extends TerminalOutput {
         if (mClient != null) mClient.onTextChanged(this);
     }
 
+    /**
+     * TermSail: rewrite absolute cursor columns in a newt redraw batch by +k so
+     * partial redraws stay glued to the re-centered frame. ESC[y;1H row starts get k
+     * spaces injected after the sequence (their text then begins k columns right);
+     * ESC[y;xH / ESC[xG with x>1 get x rewritten to x+k. Everything else passes
+     * through untouched. Bounded work: dialog batches are a few KB.
+     */
+    private static byte[] translateNewtBytes(byte[] b, int len, int k) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(len + 128 * k + 16);
+        int i = 0;
+        while (i < len) {
+            byte c = b[i];
+            if (c == 0x1b && i + 1 < len && b[i + 1] == '[') {
+                int j = i + 2;
+                int d1Start = j;
+                while (j < len && b[j] >= '0' && b[j] <= '9') j++;
+                if (j > d1Start && j + 1 < len && b[j] == ';') {
+                    int d2Start = j + 1;
+                    int e = d2Start;
+                    while (e < len && b[e] >= '0' && b[e] <= '9') e++;
+                    if (e > d2Start && (b[e] == 'H' || b[e] == 'G')) {
+                        int col = parseDigits(b, d2Start, e - d2Start);
+                        int row = parseDigits(b, d1Start, j - d1Start);
+                        if (b[e] == 'H' && col == 1) {
+                            for (int t = i; t <= e; t++) out.write(b[t]);
+                            for (int t = 0; t < k; t++) out.write(' ');
+                            i = e + 1;
+                            continue;
+                        } else {
+                            out.write(0x1b);
+                            out.write('[');
+                            writeAscii(out, Integer.toString(row));
+                            out.write(';');
+                            writeAscii(out, Integer.toString(col + k));
+                            out.write(b[e]);
+                            i = e + 1;
+                            continue;
+                        }
+                    }
+                }
+            }
+            out.write(c);
+            i++;
+        }
+        return out.toByteArray();
+    }
+
+    private static void writeAscii(java.io.ByteArrayOutputStream out, String s) {
+        for (int i = 0; i < s.length(); i++) out.write(s.charAt(i));
+    }
+
+    private static int parseDigits(byte[] b, int off, int n) {
+        int v = 0;
+        for (int i = 0; i < n; i++) v = v * 10 + (b[off + i] - '0');
+        return v;
+    }
+
     /** newt init marker: ESC[?1049h (alt screen) immediately followed by
      *  ESC[22;0;0t (xterm title-stack push). Whiptail and every other newt-based
      *  dialog program emits this pair as its very first output; scanned in the
@@ -219,7 +296,13 @@ public class SshTermHost extends TerminalOutput {
                 int bytesRead = mRemoteToEmulatorQueue.read(mReceiveBuffer, false);
                 Log.i("TermSailDiag", "main-thread drain bytesRead=" + bytesRead);
                 if (bytesRead > 0) {
-                    mEmulator.append(mReceiveBuffer, bytesRead);
+                    byte[] toAppend = mReceiveBuffer;
+                    int toLen = bytesRead;
+                    if (mNewtTranslating) {
+                        toAppend = translateNewtBytes(mReceiveBuffer, bytesRead, mNewtK);
+                        toLen = toAppend.length;
+                    }
+                    mEmulator.append(toAppend, 0, toLen);
                     notifyScreenUpdate();
                     // TermSail: detect TUI alt-screen transitions. btop/htop/vim/less
                     // take the alternate screen over on start and hand it back on exit;
@@ -235,6 +318,13 @@ public class SshTermHost extends TerminalOutput {
                         if (alt && containsNewtSignature(mReceiveBuffer, bytesRead)) {
                             Log.i("TermSailDiag", "newt/whiptail signature detected");
                             mRemote.onNewtDetected();
+                            mNewtW0 = mEmulator.mColumns;
+                            mNewtPending = true;
+                        }
+                        if (!alt) {
+                            mNewtTranslating = false;
+                            mNewtPending = false;
+                            mNewtW0 = -1;
                         }
                     }
                 }
