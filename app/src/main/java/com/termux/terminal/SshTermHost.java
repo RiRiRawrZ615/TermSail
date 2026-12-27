@@ -72,16 +72,6 @@ public class SshTermHost extends TerminalOutput {
 
     /** Called by TerminalView.updateSize(); creates the emulator on first use. */
     public void updateSize(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
-        if (mNewtPending && mNewtW0 >= 0 && columns > mNewtW0 && mEmulator != null) {
-            mNewtK = (columns - mNewtW0) / 2;
-            if (mNewtK > 0) {
-                TerminalBuffer sb = mEmulator.getScreen();
-                if (sb != null) sb.shiftVisibleRowsRight(mNewtK);
-            }
-            mNewtTranslating = true;
-            mNewtPending = false;
-            Log.i("TermSailDiag", "newt re-center shift k=" + mNewtK);
-        }
         if (mEmulator == null) {
             mEmulator = new TerminalEmulator(this, columns, rows, cellWidthPixels, cellHeightPixels,
                     mTranscriptRows, mClient);
@@ -92,6 +82,20 @@ public class SshTermHost extends TerminalOutput {
             mMainThreadHandler.sendEmptyMessage(MSG_NEW_INPUT);
         } else {
             mEmulator.resize(columns, rows, cellWidthPixels, cellHeightPixels);
+        }
+        if (mNewtPending && mNewtW0 >= 0 && columns > mNewtW0) {
+            // AFTER the emulator resized: content now sits left-aligned in new-width
+            // rows, so shifting re-centers it without clamping at the old width.
+            // (0.10.12 shifted before the resize and recorded W0 after the fit
+            // callback, so the window never opened; both orderings fixed 2026-12-27.)
+            mNewtK = (columns - mNewtW0) / 2;
+            if (mNewtK > 0) {
+                TerminalBuffer sb = mEmulator.getScreen();
+                if (sb != null) sb.shiftVisibleRowsRight(mNewtK);
+            }
+            mNewtTranslating = true;
+            mNewtPending = false;
+            Log.i("TermSailDiag", "newt re-center shift k=" + mNewtK);
         }
         mRemote.resizeRemote(columns, rows);
     }
@@ -314,13 +318,17 @@ public class SshTermHost extends TerminalOutput {
                     boolean alt = mEmulator.isAlternateBufferActive();
                     if (alt != mLastAltScreen) {
                         mLastAltScreen = alt;
-                        mRemote.onAltScreenChange(alt);
-                        if (alt && containsNewtSignature(mReceiveBuffer, bytesRead)) {
-                            Log.i("TermSailDiag", "newt/whiptail signature detected");
-                            mRemote.onNewtDetected();
+                        boolean sig = alt && containsNewtSignature(mReceiveBuffer, bytesRead);
+                        if (sig) {
+                            // Record W0 BEFORE onAltScreenChange: the fragment's fit
+                            // resize runs synchronously inside that callback, so the
+                            // shift window must know the pre-resize width first.
                             mNewtW0 = mEmulator.mColumns;
                             mNewtPending = true;
+                            Log.i("TermSailDiag", "newt/whiptail signature detected");
                         }
+                        mRemote.onAltScreenChange(alt);
+                        if (sig) mRemote.onNewtDetected();
                         if (!alt) {
                             mNewtTranslating = false;
                             mNewtPending = false;
